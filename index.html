@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>İlmek İlmek — Pixel Örgü Şema Oluşturucu</title>
+  <meta name="description" content="Fotoğrafını yükle, saniyeler içinde Türkçe pixel tığ işi örgü şeması oluştur.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23c8432b'/><path d='M0 33h100M0 66h100M33 0v100M66 0v100' stroke='%23f4efe6' stroke-width='6'/></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <span class="logo-mark" aria-hidden="true">İİ</span>
+      <div>
+        <h1 class="logo">İlmek <span>İlmek</span></h1>
+        <p class="tagline">Bir fotoğraf seç, ilmek ilmek örülecek şemasını çıkaralım.</p>
+      </div>
+    </div>
+    <span class="badge">v1.0 · el yapımı</span>
+  </header>
+
+  <main class="layout">
+    <!-- ===== Kenar çubuğu: kontroller ===== -->
+    <aside class="sidebar">
+      <section class="card">
+        <h2 class="card-title"><span class="step">1</span> Fotoğraf</h2>
+        <label id="dropZone" class="drop-zone" for="fileInput">
+          
+          <span class="drop-text">Fotoğrafı buraya sürükle veya seç</span>
+          <span class="drop-hint">JPG, PNG, WEBP</span>
+          <input type="file" id="fileInput" accept="image/*">
+        </label>
+        <img id="previewImg" class="preview" alt="Yüklenen fotoğraf önizlemesi" hidden>
+      </section>
+
+      <section class="card panel" id="blankPanel">
+        <h2 class="card-title panel-title">Boş şemadan başla</h2>
+        <div class="row-inline">
+          <div class="field">
+            <label for="blankW">Genişlik</label>
+            <input type="number" id="blankW" min="5" max="200" value="30">
+          </div>
+          <div class="field">
+            <label for="blankH">Yükseklik</label>
+            <input type="number" id="blankH" min="5" max="200" value="30">
+          </div>
+        </div>
+        <button type="button" id="blankBtn" class="btn btn-block">Boş şema oluştur</button>
+        <p class="muted">ya da hazır bir desenle başla:</p>
+        <div class="template-grid" id="templateGrid">
+          <button type="button" class="template" data-template="kalp">Kalp</button>
+          <button type="button" class="template" data-template="yildiz">Yıldız</button>
+          <button type="button" class="template" data-template="gulen">Gülen yüz</button>
+          <button type="button" class="template" data-template="cicek">Çiçek</button>
+          <button type="button" class="template" data-template="kedi">Kedi</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title"><span class="step">2</span> Ayarlar</h2>
+
+        <div class="field">
+          <label for="widthInput">Genişlik (ilmek)</label>
+          <div class="row-inline">
+            <input type="number" id="widthInput" min="10" max="200" value="50">
+            <span id="heightOut" class="muted">Yükseklik: — sıra</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="colorsInput">Renk sayısı <output id="colorsOut" class="pill">8</output></label>
+          <input type="range" id="colorsInput" min="2" max="24" value="8">
+        </div>
+
+        <div class="field">
+          <label for="brightnessInput">Parlaklık</label>
+          <input type="range" id="brightnessInput" min="-50" max="50" value="0">
+        </div>
+
+        <div class="field">
+          <label for="contrastInput">Kontrast</label>
+          <input type="range" id="contrastInput" min="-50" max="50" value="0">
+        </div>
+
+        <div class="field">
+          <label for="stitchType">İlmek türü</label>
+          <select id="stitchType">
+            <option value="sc">Sık iğne (tek)</option>
+            <option value="hdc">Yarım çubuk</option>
+            <option value="c2c">C2C (köşeden köşeye)</option>
+            <option value="tss">Tunus işi</option>
+            <option value="filet">Filet (dolu/boş kare)</option>
+          </select>
+        </div>
+
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="ditherInput"> <span>Yumuşak geçiş (dithering)</span></label>
+          <label class="check"><input type="checkbox" id="symbolsInput" checked> <span>Sembolleri göster</span></label>
+          <label class="check"><input type="checkbox" id="gridInput" checked> <span>Izgara çizgileri</span></label>
+          <label class="check"><input type="checkbox" id="numbersInput" checked> <span>Sıra numaraları</span></label>
+        </div>
+
+        <button type="button" id="generateBtn" class="btn btn-primary btn-block">Şemayı çıkar</button>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title"><span class="step">3</span> Araçlar</h2>
+        <div class="zoom">
+          <span class="muted">Yakınlaştır</span>
+          <div class="zoom-btns">
+            <button type="button" id="zoomOut" class="btn btn-icon" aria-label="Uzaklaştır">−</button>
+            <button type="button" id="zoomIn" class="btn btn-icon" aria-label="Yakınlaştır">+</button>
+          </div>
+        </div>
+        <div class="btn-grid">
+          <button type="button" id="downloadPng" class="btn">PNG indir</button>
+          <button type="button" id="downloadSvg" class="btn">SVG indir</button>
+          <button type="button" id="printBtn" class="btn">Yazdır / PDF</button>
+          <button type="button" id="saveProject" class="btn">Tarayıcıya kaydet</button>
+          <button type="button" id="loadProject" class="btn">Kayıtlı projeyi aç</button>
+          <button type="button" id="exportJson" class="btn">Dosyaya kaydet</button>
+          <button type="button" id="importJson" class="btn">Dosyadan aç</button>
+          <button type="button" id="resetProgress" class="btn btn-ghost">İlerlemeyi sıfırla</button>
+        </div>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </section>
+
+      <details class="card help">
+        <summary>Nasıl kullanılır?</summary>
+        <ul>
+          <li>Sıralar <strong>alttan yukarı</strong> okunur; 1. sıra şemanın en altındadır.</li>
+          <li><strong>Tek sıralar</strong> (1, 3, 5…) sağdan sola, <strong>çift sıralar</strong> (2, 4, 6…) soldan sağa örülür.</li>
+          <li>Her kare bir ilmektir; her sütun bir ilmek genişliğindedir.</li>
+          <li>Renk değişimlerinde kullanılmayan ipliği işin arkasında taşı (tapestry tekniği) ya da uzun geçişlerde ayrı yumak kullan.</li>
+          <li>Rengi değiştirirken, önceki ilmeğin son çekişini yeni renkle yap; geçişler daha temiz olur.</li>
+          <li>Sık iğne ilmekleri kare değildir; daha dengeli görüntü için genişliği biraz artırabilirsin.</li>
+          <li>Tamamladığın sıraya tıkla — ilerlemen tarayıcıda saklanır.</li>
+          <li>Şemanın altındaki sıra takipçisiyle örerken yerini kaybetmezsin. Yukarı/aşağı ok tuşları da çalışır.</li>
+          <li>Kalem, kova ve damlalıkla şemayı elle düzeltebilirsin. Ctrl+Z geri alır, Ctrl+Y yineler.</li>
+          <li>Projeyi başka cihazda açmak için "Dosyaya kaydet" ile indir, diğer cihazda "Dosyadan aç".</li>
+          <li>Az renk = daha kolay örgü. Başlangıç için 4–8 renk idealdir.</li>
+        </ul>
+      </details>
+    </aside>
+
+    <!-- ===== Ana alan: şema ===== -->
+    <section class="content">
+      <div class="card chart-card">
+        <div class="chart-head">
+          <h2 class="card-title">Şema</h2>
+          <div id="stats" class="stats"></div>
+        </div>
+
+        <div id="emptyState" class="empty-state">
+          
+          <h3>Henüz bir şema yok. Soldan bir fotoğraf yükle ya da boş şemadan başla.</h3>
+          <ol class="steps">
+            <li><span>1</span><strong>Fotoğraf yükle</strong><small>Sevdiğin bir görseli seç</small></li>
+            <li class="arrow" aria-hidden="true">→</li>
+            <li><span>2</span><strong>Ayarları seç</strong><small>Genişlik, renk, tığ türü</small></li>
+            <li class="arrow" aria-hidden="true">→</li>
+            <li><span>3</span><strong>Şemayı ör</strong><small>Sıra sıra takip et</small></li>
+          </ol>
+          <p class="muted">Fotoğrafın yoksa soldaki "Boş şemadan başla" bölümünden çizmeye başlayabilirsin.</p>
+        </div>
+
+        <div id="toolbar" class="toolbar" role="toolbar" aria-label="Düzenleme araçları" hidden>
+          <div class="btn-group">
+            <button type="button" class="tool" data-tool="pen" id="toolPen" title="Kalem (B)" aria-pressed="false">Kalem</button>
+            <button type="button" class="tool" data-tool="fill" id="toolFill" title="Kova (G)" aria-pressed="false">Kova</button>
+            <button type="button" class="tool" data-tool="pick" id="toolPick" title="Damlalık (I)" aria-pressed="false">Damlalık</button>
+          </div>
+          <span class="current-color" title="Seçili renk"><span id="currentSwatch" class="swatch"></span> <span id="currentName">—</span></span>
+          <div class="btn-group">
+            <button type="button" id="undoBtn" class="btn small" title="Geri al (Ctrl+Z)" disabled>Geri al</button>
+            <button type="button" id="redoBtn" class="btn small" title="Yinele (Ctrl+Y)" disabled>Yinele</button>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="flipH" class="btn small">Yatay çevir</button>
+            <button type="button" id="flipV" class="btn small">Dikey çevir</button>
+            <button type="button" id="denoise" class="btn small" title="Tek başına kalmış ilmekleri komşu renge çevirir">Gürültü temizle</button>
+          </div>
+        </div>
+
+        <div id="chartWrap" class="chart-wrap">
+          <canvas id="chartCanvas"></canvas>
+        </div>
+
+        <div id="tracker" class="tracker" hidden>
+          <button type="button" id="trackPrev" class="btn small">◀ Önceki sıra</button>
+          <div class="tracker-info">
+            <strong id="trackLabel">Sıra 1 / 1</strong>
+            <span id="trackDir" class="muted"></span>
+            <span id="trackText" class="tracker-row"></span>
+          </div>
+          <button type="button" id="trackNext" class="btn small">Sonraki sıra ▶</button>
+          <button type="button" id="trackDone" class="btn small btn-primary">Bitir ve sonrakine geç</button>
+        </div>
+
+        <div class="progress">
+          <div id="progressBar" class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+          <span id="progressText" class="muted">0 / 0 sıra tamamlandı</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="card-title">Renkler &amp; Yün</h2>
+          <dl id="estimates" class="estimate-list"></dl>
+          <p class="note">Bir renge tıkla, boyarken o renk kullanılır. Rengin kutusuna tıklayıp tonunu değiştirebilirsin.</p>
+          <div id="legend" class="legend"></div>
+          <div class="btn-group legend-actions">
+            <input type="color" id="newColorInput" value="#e8a0b4" aria-label="Eklenecek renk">
+            <button type="button" id="addColor" class="btn small">Renk ekle</button>
+            <button type="button" id="mergeColor" class="btn small">Bu rengi başka renkle birleştir</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Sıra Sıra Talimatlar</h2>
+          <p class="note">Bir sıraya tıklayarak tamamlandı olarak işaretle</p>
+          <div id="instructions" class="instructions"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Turhan Sarımsak tarafından ilmek ilmek örüldü.</p>
+    <small class="copy">İlmek İlmek · 2026</small>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

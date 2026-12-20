@@ -1,0 +1,1364 @@
+/* İlmek İlmek — Piksel Örgü Şeması Oluşturucu
+ * Made by Turhan Sarımsak
+ * Saf JavaScript, kütüphane yok.
+ */
+(function () {
+  'use strict';
+
+  /* ---------- Yardımcılar ---------- */
+  const $ = (id) => document.getElementById(id);
+  const el = {};
+  ['dropZone', 'fileInput', 'previewImg', 'widthInput', 'heightOut', 'colorsInput', 'colorsOut',
+    'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput',
+    'stitchType', 'generateBtn', 'zoomIn', 'zoomOut', 'downloadPng', 'downloadSvg', 'printBtn',
+    'saveProject', 'loadProject', 'exportJson', 'importJson', 'importFile', 'resetProgress',
+    'emptyState', 'chartWrap', 'chartCanvas', 'stats', 'estimates', 'legend', 'instructions',
+    'progressBar', 'progressFill', 'progressText', 'toast',
+    'toolbar', 'undoBtn', 'redoBtn', 'flipH', 'flipV', 'denoise', 'currentSwatch', 'currentName',
+    'tracker', 'trackPrev', 'trackNext', 'trackDone', 'trackLabel', 'trackDir', 'trackText',
+    'blankW', 'blankH', 'blankBtn', 'templateGrid', 'newColorInput', 'addColor', 'mergeColor'
+  ].forEach((id) => { el[id] = $(id); });
+
+  const on = (node, ev, fn, opts) => { if (node) node.addEventListener(ev, fn, opts); };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const num = (node, def) => { const v = node ? parseFloat(node.value) : NaN; return isNaN(v) ? def : v; };
+  const checked = (node, def) => (node ? !!node.checked : def);
+  const fmt = (n) => n.toLocaleString('tr-TR');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const parseHex = (h) => ({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) });
+  const lum = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  const isField = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+  let toastTimer = null;
+  function toast(msg) {
+    if (!el.toast) return;
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2500);
+  }
+
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ---------- Sabitler ---------- */
+  const ROWS_FACTOR = { sc: 1, hdc: 0.8, c2c: 1, tss: 1.2, filet: 1 };
+  const CM_PER_STITCH = { sc: 3, hdc: 4, c2c: 10, tss: 3, filet: 12 };
+  // Bir ilmeğin yaklaşık genişlik × yüksekliği (cm)
+  const SIZE_CM = { sc: [0.6, 0.55], hdc: [0.6, 0.75], c2c: [1.3, 1.3], tss: [0.6, 0.5], filet: [1.2, 1.2] };
+  const STITCH_NAMES = { sc: 'Sık iğne', hdc: 'Yarım çubuk', c2c: 'Köşeden köşeye (C2C)', tss: 'Tunus işi', filet: 'Filet' };
+  const SYMBOLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const STORE_DONE = 'ilmek-ilmek-ilerleme';
+  const STORE_PROJECT = 'ilmek-ilmek-proje';
+  const UNDO_LIMIT = 50;
+  const MAX_COLORS = 64;
+  const HIGHLIGHT = '#D6336C';
+
+  const COLOR_NAMES = [
+    ['Beyaz', 255, 255, 255], ['Siyah', 20, 20, 20], ['Kırmızı', 210, 30, 40], ['Bordo', 120, 20, 35],
+    ['Pembe', 240, 120, 170], ['Açık Pembe', 250, 200, 215], ['Turuncu', 245, 130, 30], ['Sarı', 250, 220, 40],
+    ['Hardal', 200, 160, 40], ['Krem', 250, 240, 210], ['Bej', 220, 200, 165], ['Kahverengi', 110, 70, 40],
+    ['Açık Kahve', 170, 120, 80], ['Yeşil', 40, 150, 60], ['Açık Yeşil', 150, 215, 110], ['Haki', 140, 135, 90],
+    ['Mint', 170, 230, 200], ['Lacivert', 25, 35, 90], ['Mavi', 40, 100, 200], ['Açık Mavi', 150, 200, 240],
+    ['Turkuaz', 40, 190, 190], ['Mor', 110, 50, 150], ['Lila', 190, 160, 220], ['Gri', 128, 128, 128],
+    ['Açık Gri', 200, 200, 200], ['Koyu Gri', 70, 70, 70], ['Somon', 250, 140, 115], ['Fuşya', 220, 40, 140],
+    ['Ten', 240, 200, 170], ['Zeytin', 110, 115, 40]
+  ];
+
+  /* Hazır desenler: her karakter bir renge karşılık gelir */
+  const TEMPLATES = {
+    kalp: {
+      colors: { '.': [255, 255, 255], X: [210, 30, 40], w: [250, 200, 215] },
+      map: [
+        '...............',
+        '...............',
+        '..XXX.....XXX..',
+        '.XXwXX...XXXXX.',
+        'XXwXXXX.XXXXXXX',
+        'XXwXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXX',
+        '.XXXXXXXXXXXXX.',
+        '..XXXXXXXXXXX..',
+        '...XXXXXXXXX...',
+        '....XXXXXXX....',
+        '.....XXXXX.....',
+        '......XXX......',
+        '.......X.......',
+        '...............'
+      ]
+    },
+    yildiz: {
+      colors: { '.': [25, 35, 90], Y: [250, 220, 40] },
+      map: [
+        '.......Y.......',
+        '.......Y.......',
+        '......YYY......',
+        '......YYY......',
+        '.....YYYYY.....',
+        'YYYYYYYYYYYYYYY',
+        '.YYYYYYYYYYYYY.',
+        '..YYYYYYYYYYY..',
+        '...YYYYYYYYY...',
+        '...YYYYYYYYY...',
+        '..YYYYY.YYYYY..',
+        '..YYYY...YYYY..',
+        '.YYY.......YYY.',
+        '.YY.........YY.',
+        '...............'
+      ]
+    },
+    gulen: {
+      colors: { '.': [255, 255, 255], Y: [250, 220, 40], K: [20, 20, 20] },
+      map: [
+        '.....YYYYY.....',
+        '...YYYYYYYYY...',
+        '..YYYYYYYYYYY..',
+        '.YYYYYYYYYYYYY.',
+        '.YYYKKYYYKKYYY.',
+        'YYYYKKYYYKKYYYY',
+        'YYYYYYYYYYYYYYY',
+        'YYYYYYYYYYYYYYY',
+        'YYKYYYYYYYYYKYY',
+        '.YYKYYYYYYYKYY.',
+        '.YYYKKYYYKKYYY.',
+        '..YYYYKKKYYYY..',
+        '...YYYYYYYYY...',
+        '.....YYYYY.....',
+        '...............'
+      ]
+    },
+    cicek: {
+      colors: { '.': [170, 230, 200], P: [240, 120, 170], Y: [250, 220, 40], G: [40, 150, 60] },
+      map: [
+        '.....PPPPP.....',
+        '....PPPPPPP....',
+        '..PPPPPYPPPPP..',
+        '.PPPPYYYYYPPPP.',
+        '.PPPYYYYYYYPPP.',
+        '..PPPYYYYYPPP..',
+        '....PPPYPPP....',
+        '.....PPPPP.....',
+        '.......G.......',
+        '...GG..G..GG...',
+        '..GGGG.G.GGGG..',
+        '...GGGGGGGGG...',
+        '.......G.......',
+        '.......G.......',
+        '.......G.......'
+      ]
+    },
+    kedi: {
+      colors: { '.': [250, 240, 210], G: [128, 128, 128], K: [20, 20, 20], P: [240, 120, 170] },
+      map: [
+        '.G...........G.',
+        '.GG.........GG.',
+        '.GPG.......GPG.',
+        '.GGGGGGGGGGGGG.',
+        'GGGGGGGGGGGGGGG',
+        'GGGKKGGGGGKKGGG',
+        'GGGKKGGGGGKKGGG',
+        'GGGGGGGGGGGGGGG',
+        'GGGGGGGPGGGGGGG',
+        '.GGGGGKGKGGGGG.',
+        '.GGGGGGGGGGGGG.',
+        '..GGGGGGGGGGG..',
+        '...GGGGGGGGG...',
+        '.....GGGGG.....',
+        '...............'
+      ]
+    }
+  };
+
+  /* ---------- Durum ---------- */
+  const state = {
+    img: null,
+    src: null,           // kaydetmek için küçültülmüş fotoğraf (dataURL)
+    grid: null,          // Uint8Array, palet indeksleri
+    palette: [],         // {r,g,b,name,sym,count,hex}
+    W: 0, H: 0,
+    cell: 14,
+    done: new Set(),
+    cur: 0,              // takip edilen sıra / çapraz
+    selected: 0,
+    tool: null,          // 'pen' | 'fill' | 'pick' | null
+    mergeFrom: null,
+    undo: [], redo: [],
+    edited: false,
+    warnedEdit: false,
+    layout: { m: 0, cell: 14 },
+    painting: false,
+    strokeChanged: false
+  };
+
+  /* ---------- Renk uzayı ---------- */
+  function srgbToLin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  const LIN = new Float32Array(256);
+  for (let i = 0; i < 256; i++) LIN[i] = srgbToLin(i);
+  function fLab(t) { return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; }
+  function rgb2lab(r, g, b, out, o) {
+    r = LIN[clamp(Math.round(r), 0, 255)]; g = LIN[clamp(Math.round(g), 0, 255)]; b = LIN[clamp(Math.round(b), 0, 255)];
+    const x = fLab((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+    const y = fLab(r * 0.2126 + g * 0.7152 + b * 0.0722);
+    const z = fLab((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+    out[o] = 116 * y - 16; out[o + 1] = 500 * (x - y); out[o + 2] = 200 * (y - z);
+  }
+  const NAME_LAB = COLOR_NAMES.map((c) => { const a = [0, 0, 0]; rgb2lab(c[1], c[2], c[3], a, 0); return a; });
+  function colorName(c) {
+    const a = [0, 0, 0]; rgb2lab(c.r, c.g, c.b, a, 0);
+    let best = 0, bd = Infinity;
+    NAME_LAB.forEach((l, i) => {
+      const d = (a[0] - l[0]) ** 2 + (a[1] - l[1]) ** 2 + (a[2] - l[2]) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    });
+    return COLOR_NAMES[best][0];
+  }
+
+  /* ---------- Boyut ---------- */
+  function stitch() { return (el.stitchType && ROWS_FACTOR[el.stitchType.value] !== undefined) ? el.stitchType.value : 'sc'; }
+  function isFilet() { return stitch() === 'filet'; }
+  function gridSize() {
+    const W = clamp(Math.round(num(el.widthInput, 50)), 10, 200);
+    if (!state.img) return { W, H: 0 };
+    const H = Math.max(1, Math.round(W * (state.img.height / state.img.width) * ROWS_FACTOR[stitch()]));
+    return { W, H };
+  }
+  function updateHeightOut() {
+    const { H } = gridSize();
+    if (el.heightOut) {
+      const h = H || (state.grid ? state.H : 0);
+      el.heightOut.textContent = h ? 'Yükseklik: ' + h + ' sıra' : 'Yükseklik: —';
+    }
+    if (el.colorsOut) el.colorsOut.textContent = isFilet() ? '2' : String(num(el.colorsInput, 8));
+  }
+
+  /* ---------- Görsel yükleme ---------- */
+  function shrinkToDataUrl(img, max) {
+    const s = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    try { return c.toDataURL('image/jpeg', 0.85); } catch (e) { return null; }
+  }
+
+  function loadFile(file) {
+    if (!file || !/^image\//.test(file.type)) { toast('Bu bir görsel dosyası değil. JPG, PNG ya da WEBP dene.'); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      state.img = img;
+      state.src = shrinkToDataUrl(img, 400);
+      if (el.previewImg) { el.previewImg.src = url; el.previewImg.hidden = false; }
+      updateHeightOut();
+      generate();
+      toast('Fotoğraf yüklendi, şema hazır');
+    };
+    img.onerror = () => toast('Bu görsel açılamadı, başka bir dosya dene');
+    img.src = url;
+  }
+
+  /* ---------- Görsel işleme ---------- */
+  function sampleImage(W, H) {
+    let src = state.img, sw = src.width, sh = src.height;
+    // Kademeli küçültme: alan ortalamasına yakın sonuç
+    while (sw > W * 2 && sh > H * 2) {
+      const nw = Math.max(W, Math.floor(sw / 2)), nh = Math.max(H, Math.floor(sh / 2));
+      const c = document.createElement('canvas'); c.width = nw; c.height = nh;
+      const cx = c.getContext('2d');
+      cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+      if (src === state.img) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, nw, nh); }
+      cx.drawImage(src, 0, 0, sw, sh, 0, 0, nw, nh);
+      src = c; sw = nw; sh = nh;
+    }
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H);
+    cx.drawImage(src, 0, 0, sw, sh, 0, 0, W, H);
+    return cx.getImageData(0, 0, W, H).data;
+  }
+
+  function adjust(data, n) {
+    const b = num(el.brightnessInput, 0) * 2.55;
+    const c = num(el.contrastInput, 0) * 2.55;
+    const f = (259 * (c + 255)) / (255 * (259 - c));
+    const px = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) px[i * 3 + k] = clamp(f * (data[i * 4 + k] - 128) + 128 + b, 0, 255);
+    }
+    return px;
+  }
+
+  function seededRandom(seed) {
+    let s = seed >>> 0 || 1;
+    return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+
+  function kmeans(px, n, k) {
+    const lab = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) rgb2lab(px[i * 3], px[i * 3 + 1], px[i * 3 + 2], lab, i * 3);
+    k = Math.min(k, n);
+    const rnd = seededRandom(n * 31 + k);
+    const cen = new Float32Array(k * 3);
+    const dist = new Float32Array(n).fill(Infinity);
+    // k-means++ başlangıç
+    const first = Math.floor(rnd() * n);
+    cen.set(lab.subarray(first * 3, first * 3 + 3), 0);
+    for (let c = 1; c < k; c++) {
+      let sum = 0;
+      const p = (c - 1) * 3;
+      for (let i = 0; i < n; i++) {
+        const d = (lab[i * 3] - cen[p]) ** 2 + (lab[i * 3 + 1] - cen[p + 1]) ** 2 + (lab[i * 3 + 2] - cen[p + 2]) ** 2;
+        if (d < dist[i]) dist[i] = d;
+        sum += dist[i];
+      }
+      let r = rnd() * sum, pick = n - 1;
+      for (let i = 0; i < n; i++) { r -= dist[i]; if (r <= 0) { pick = i; break; } }
+      cen.set(lab.subarray(pick * 3, pick * 3 + 3), c * 3);
+    }
+    const assign = new Uint8Array(n);
+    const sums = new Float64Array(k * 3), cnt = new Uint32Array(k);
+    for (let it = 0; it < 10; it++) {
+      sums.fill(0); cnt.fill(0);
+      let changed = 0;
+      for (let i = 0; i < n; i++) {
+        let best = 0, bd = Infinity;
+        for (let c = 0; c < k; c++) {
+          const d = (lab[i * 3] - cen[c * 3]) ** 2 + (lab[i * 3 + 1] - cen[c * 3 + 1]) ** 2 + (lab[i * 3 + 2] - cen[c * 3 + 2]) ** 2;
+          if (d < bd) { bd = d; best = c; }
+        }
+        if (assign[i] !== best || it === 0) changed++;
+        assign[i] = best; cnt[best]++;
+        sums[best * 3] += lab[i * 3]; sums[best * 3 + 1] += lab[i * 3 + 1]; sums[best * 3 + 2] += lab[i * 3 + 2];
+      }
+      for (let c = 0; c < k; c++) if (cnt[c]) for (let j = 0; j < 3; j++) cen[c * 3 + j] = sums[c * 3 + j] / cnt[c];
+      if (!changed) break;
+    }
+    // Palet rengi = kümedeki gerçek RGB ortalaması
+    const rgb = new Float64Array(k * 3); cnt.fill(0);
+    for (let i = 0; i < n; i++) {
+      const a = assign[i]; cnt[a]++;
+      rgb[a * 3] += px[i * 3]; rgb[a * 3 + 1] += px[i * 3 + 1]; rgb[a * 3 + 2] += px[i * 3 + 2];
+    }
+    const pal = [];
+    for (let c = 0; c < k; c++) if (cnt[c]) pal.push({ r: Math.round(rgb[c * 3] / cnt[c]), g: Math.round(rgb[c * 3 + 1] / cnt[c]), b: Math.round(rgb[c * 3 + 2] / cnt[c]) });
+    return pal;
+  }
+
+  function mapPixels(px, W, H, pal, dither) {
+    const n = W * H, grid = new Uint8Array(n);
+    const plab = pal.map((c) => { const a = [0, 0, 0]; rgb2lab(c.r, c.g, c.b, a, 0); return a; });
+    const tmp = [0, 0, 0];
+    const nearest = (r, g, b) => {
+      rgb2lab(r, g, b, tmp, 0);
+      let best = 0, bd = Infinity;
+      for (let c = 0; c < plab.length; c++) {
+        const p = plab[c];
+        const d = (tmp[0] - p[0]) ** 2 + (tmp[1] - p[1]) ** 2 + (tmp[2] - p[2]) ** 2;
+        if (d < bd) { bd = d; best = c; }
+      }
+      return best;
+    };
+    const buf = dither ? Float32Array.from(px) : px;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, o = i * 3;
+        const r = clamp(buf[o], 0, 255), g = clamp(buf[o + 1], 0, 255), b = clamp(buf[o + 2], 0, 255);
+        const idx = nearest(r, g, b);
+        grid[i] = idx;
+        if (!dither) continue;
+        const er = r - pal[idx].r, eg = g - pal[idx].g, eb = b - pal[idx].b;
+        const spread = (dx, dy, w) => {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || xx >= W || yy >= H) return;
+          const q = (yy * W + xx) * 3;
+          buf[q] += er * w; buf[q + 1] += eg * w; buf[q + 2] += eb * w;
+        };
+        spread(1, 0, 7 / 16); spread(-1, 1, 3 / 16); spread(0, 1, 5 / 16); spread(1, 1, 1 / 16);
+      }
+    }
+    return grid;
+  }
+
+  /* ---------- Palet ---------- */
+  // Paleti sayıya göre sırala, boşları at
+  function finalizePalette(grid, pal) {
+    const counts = new Array(pal.length).fill(0);
+    for (let i = 0; i < grid.length; i++) counts[grid[i]]++;
+    const order = pal.map((_, i) => i).filter((i) => counts[i] > 0).sort((a, b) => counts[b] - counts[a]);
+    const remap = new Uint8Array(pal.length);
+    order.forEach((old, ni) => { remap[old] = ni; });
+    for (let i = 0; i < grid.length; i++) grid[i] = remap[grid[i]];
+    return order.map((old) => ({ r: pal[old].r, g: pal[old].g, b: pal[old].b }));
+  }
+  function decorate(c, i, count) {
+    c.name = colorName(c); c.sym = SYMBOLS[i] || String(i + 1); c.hex = hex(c); c.count = count || 0;
+    return c;
+  }
+  function setPalette(list) {
+    state.palette = list.map((c, i) => decorate({ r: c.r, g: c.g, b: c.b }, i, 0));
+  }
+  function recount() {
+    state.palette.forEach((c) => { c.count = 0; });
+    for (let i = 0; i < state.grid.length; i++) state.palette[state.grid[i]].count++;
+  }
+  // Filet: en açık renk "boş", diğerleri "dolu"
+  function emptyIdx() {
+    let best = 0;
+    state.palette.forEach((c, i) => { if (lum(c) > lum(state.palette[best])) best = i; });
+    return best;
+  }
+  function cellFill(idx, empty) {
+    return isFilet() && idx === empty ? '#FFFFFF' : state.palette[idx].hex;
+  }
+
+  /* ---------- Geri al / Yinele ---------- */
+  function snapshot() {
+    return { W: state.W, H: state.H, grid: state.grid.slice(), pal: state.palette.map((c) => ({ r: c.r, g: c.g, b: c.b })) };
+  }
+  function pushUndo() {
+    if (!state.grid) return;
+    state.undo.push(snapshot());
+    if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+    state.redo = [];
+    updateToolbar();
+  }
+  function restore(s) {
+    state.W = s.W; state.H = s.H; state.grid = s.grid;
+    setPalette(s.pal); recount();
+    state.selected = clamp(state.selected, 0, state.palette.length - 1);
+    state.cur = clamp(state.cur, 0, stepCount() - 1);
+    state.edited = true;
+    saveDone(); showChart(); renderAll();
+  }
+  function undo() {
+    if (!state.undo.length) { toast('Geri alınacak bir şey yok'); return; }
+    state.redo.push(snapshot());
+    restore(state.undo.pop());
+  }
+  function redo() {
+    if (!state.redo.length) return;
+    state.undo.push(snapshot());
+    restore(state.redo.pop());
+  }
+  function afterEdit() {
+    state.edited = true;
+    recount();
+    saveDone();
+    renderAll();
+  }
+
+  /* ---------- Oluşturma ---------- */
+  function generate() {
+    if (!state.img) { toast('Önce bir fotoğraf yükle'); return; }
+    if (state.edited && !state.warnedEdit) {
+      toast('Elle yaptığın düzenlemeler yeni ayarlarla gitti. Geri almak için Ctrl+Z.');
+      state.warnedEdit = true;
+    }
+    if (state.grid && state.edited) pushUndo();
+    state.edited = false;
+    const { W, H } = gridSize();
+    const n = W * H;
+    const px = adjust(sampleImage(W, H), n);
+    const k = isFilet() ? 2 : clamp(Math.round(num(el.colorsInput, 8)), 2, 24);
+    const pal = kmeans(px, n, k);
+    const grid = mapPixels(px, W, H, pal, checked(el.ditherInput, false));
+    setPalette(finalizePalette(grid, pal));
+    state.grid = grid; state.W = W; state.H = H;
+    recount();
+    state.selected = 0;
+    loadDone();
+    state.cur = firstUndone();
+    showChart();
+    renderAll();
+  }
+
+  // Fotoğrafsız şema yükle (boş, hazır desen)
+  function loadGrid(W, H, grid, pal, selected) {
+    if (state.grid) pushUndo();
+    state.img = null; state.src = null;
+    if (el.previewImg) el.previewImg.hidden = true;
+    state.W = W; state.H = H; state.grid = grid;
+    setPalette(pal); recount();
+    state.selected = clamp(selected || 0, 0, state.palette.length - 1);
+    state.edited = false;
+    loadDone();
+    state.cur = firstUndone();
+    updateHeightOut();
+    showChart(); renderAll();
+  }
+
+  function blankChart() {
+    const W = clamp(Math.round(num(el.blankW, 30)), 5, 200);
+    const H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
+    loadGrid(W, H, new Uint8Array(W * H), [{ r: 255, g: 255, b: 255 }, { r: 20, g: 20, b: 20 }], 1);
+    setTool('pen');
+    toast(W + ' × ' + H + ' boş şema hazır, kalemle çizmeye başla');
+  }
+
+  function loadTemplate(key) {
+    const t = TEMPLATES[key];
+    if (!t) return;
+    const H = t.map.length, W = Math.max(...t.map.map((r) => r.length));
+    const chars = Object.keys(t.colors), grid = new Uint8Array(W * H);
+    t.map.forEach((row, y) => {
+      for (let x = 0; x < W; x++) grid[y * W + x] = Math.max(0, chars.indexOf(row[x] || '.'));
+    });
+    const pal = chars.map((ch) => ({ r: t.colors[ch][0], g: t.colors[ch][1], b: t.colors[ch][2] }));
+    loadGrid(W, H, grid, pal, chars.length > 1 ? 1 : 0);
+    toast('Desen yüklendi. İstersen kalemle değiştir.');
+  }
+
+  function showChart() {
+    if (el.emptyState) el.emptyState.hidden = true;
+    if (el.chartWrap) el.chartWrap.hidden = false;
+    if (el.toolbar) el.toolbar.hidden = false;
+    if (el.tracker) el.tracker.hidden = false;
+  }
+
+  function renderAll() {
+    renderChart();
+    renderLegend();
+    renderInstructions();
+    renderStats();
+    renderEstimates();
+    updateToolbar();
+    updateTracker(false);
+  }
+
+  /* ---------- Adımlar (sıra / çapraz) ---------- */
+  function isC2C() { return stitch() === 'c2c'; }
+  function stepCount() { return state.grid ? (isC2C() ? state.W + state.H - 1 : state.H) : 0; }
+  // Hücrenin ait olduğu adım (0 tabanlı)
+  function stepOf(x, y) { return isC2C() ? (state.W - 1 - x) + (state.H - 1 - y) : state.H - 1 - y; }
+  function firstUndone() {
+    const total = stepCount();
+    for (let s = 0; s < total; s++) if (!state.done.has(s)) return s;
+    return Math.max(0, total - 1);
+  }
+
+  function stepCells(s) {
+    const { W, H } = state, cells = [];
+    if (isC2C()) {
+      // u: sağdan uzaklık, v: alttan uzaklık, u+v = s
+      const uMin = Math.max(0, s - (H - 1)), uMax = Math.min(s, W - 1);
+      if (s % 2 === 0) for (let u = uMin; u <= uMax; u++) cells.push([W - 1 - u, H - 1 - (s - u)]);
+      else for (let u = uMax; u >= uMin; u--) cells.push([W - 1 - u, H - 1 - (s - u)]);
+    } else {
+      const y = H - 1 - s;
+      if (s % 2 === 0) for (let x = W - 1; x >= 0; x--) cells.push([x, y]);
+      else for (let x = 0; x < W; x++) cells.push([x, y]);
+    }
+    return cells;
+  }
+
+  function runs(cells) {
+    const out = [];
+    cells.forEach(([x, y]) => {
+      const c = state.grid[y * state.W + x];
+      if (out.length && out[out.length - 1].c === c) out[out.length - 1].n++;
+      else out.push({ c, n: 1 });
+    });
+    return out;
+  }
+  // Filet: dolu/boş gruplarına göre
+  function filetRuns(cells) {
+    const empty = emptyIdx(), out = [];
+    cells.forEach(([x, y]) => {
+      const full = state.grid[y * state.W + x] !== empty;
+      if (out.length && out[out.length - 1].full === full) out[out.length - 1].n++;
+      else out.push({ full, n: 1 });
+    });
+    return out;
+  }
+  function stepDir(s) {
+    if (isC2C()) return s % 2 ? 'aşağıdan yukarı' : 'yukarıdan aşağı';
+    return s % 2 ? 'soldan sağa' : 'sağdan sola';
+  }
+  function stepText(s, html) {
+    if (isFilet()) return filetRuns(stepCells(s)).map((r) => r.n + (r.full ? ' dolu' : ' boş')).join(', ');
+    return runs(stepCells(s)).map((r) => {
+      const c = state.palette[r.c];
+      const dot = html ? '<span class="dot" style="display:inline-block;width:.7em;height:.7em;border-radius:50%;vertical-align:middle;margin:0 .2em;border:1px solid rgba(0,0,0,.25);background:' + c.hex + '"></span>' : '';
+      return dot + r.n + ' ' + c.sym;
+    }).join(', ');
+  }
+
+  /* ---------- İlerleme ---------- */
+  function signature() {
+    let h = 2166136261;
+    const g = state.grid;
+    for (let i = 0; i < g.length; i++) { h ^= g[i]; h = Math.imul(h, 16777619); }
+    return state.W + 'x' + state.H + ':' + stitch() + ':' + (h >>> 0).toString(36);
+  }
+  function loadDone() {
+    state.done = new Set();
+    try {
+      const d = JSON.parse(localStorage.getItem(STORE_DONE) || 'null');
+      if (d && d.sig === signature()) state.done = new Set(d.done);
+    } catch (e) { /* yok say */ }
+  }
+  function saveDone() {
+    if (!state.grid) return;
+    try { localStorage.setItem(STORE_DONE, JSON.stringify({ sig: signature(), done: [...state.done] })); } catch (e) { /* yok say */ }
+  }
+
+  /* ---------- Şema çizimi ---------- */
+  function chartGeometry(cell, numbers) {
+    const font = clamp(Math.round(cell * 0.55), 8, 13);
+    const m = numbers ? Math.max(22, Math.ceil(font * 2.4)) : 0;
+    return { font, m, w: state.W * cell + m * 2, h: state.H * cell + m };
+  }
+
+  function drawChart(ctx, ox, oy, cell, opt) {
+    const { W, H, grid, palette } = state;
+    const { font, m } = chartGeometry(cell, opt.numbers);
+    const x0 = ox + m, y0 = oy;
+    const filet = isFilet(), empty = emptyIdx();
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        ctx.fillStyle = cellFill(grid[y * W + x], empty);
+        ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
+      }
+    }
+    // Tamamlanan adımlar: beyaz örtü
+    if (opt.overlay && state.done.size) {
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (state.done.has(stepOf(x, y))) ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
+      }
+    }
+    if (opt.symbols && !filet && cell >= 10) {
+      ctx.font = '600 ' + Math.round(cell * 0.6) + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const c = palette[grid[y * W + x]];
+        ctx.fillStyle = lum(c) > 140 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.9)';
+        ctx.fillText(c.sym, x0 + x * cell + cell / 2, y0 + y * cell + cell / 2 + 0.5);
+      }
+    }
+    if (opt.grid || filet) {
+      if (cell >= 5) {
+        ctx.lineWidth = 1; ctx.strokeStyle = filet ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.18)';
+        ctx.beginPath();
+        for (let x = 0; x <= W; x++) { ctx.moveTo(x0 + x * cell + 0.5, y0); ctx.lineTo(x0 + x * cell + 0.5, y0 + H * cell); }
+        for (let y = 0; y <= H; y++) { ctx.moveTo(x0, y0 + y * cell + 0.5); ctx.lineTo(x0 + W * cell, y0 + y * cell + 0.5); }
+        ctx.stroke();
+      }
+      // Her 10. çizgi (sağ-alt köşeden sayılır)
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath();
+      for (let x = 0; x <= W; x++) if ((W - x) % 10 === 0 || x === 0) { ctx.moveTo(x0 + x * cell, y0); ctx.lineTo(x0 + x * cell, y0 + H * cell); }
+      for (let y = 0; y <= H; y++) if ((H - y) % 10 === 0 || y === 0) { ctx.moveTo(x0, y0 + y * cell); ctx.lineTo(x0 + W * cell, y0 + y * cell); }
+      ctx.stroke();
+    }
+    // Takip edilen sıra
+    if (opt.overlay && state.cur >= 0 && state.cur < stepCount()) {
+      ctx.lineWidth = 2.5; ctx.strokeStyle = HIGHLIGHT;
+      if (isC2C()) {
+        stepCells(state.cur).forEach(([x, y]) => ctx.strokeRect(x0 + x * cell + 1, y0 + y * cell + 1, cell - 2, cell - 2));
+      } else {
+        const y = H - 1 - state.cur;
+        ctx.strokeRect(x0 - 1, y0 + y * cell - 1, W * cell + 2, cell + 2);
+      }
+    }
+    if (opt.numbers) {
+      ctx.font = font + 'px system-ui, sans-serif';
+      ctx.fillStyle = '#555'; ctx.textBaseline = 'middle';
+      const step = cell >= font + 4 ? 1 : cell * 5 >= font + 4 ? 5 : 10;
+      for (let r = 1; r <= H; r++) {
+        if (step > 1 && r % step && r !== 1) continue;
+        const cy = y0 + (H - r) * cell + cell / 2;
+        if (r % 2) { ctx.textAlign = 'left'; ctx.fillText(r, x0 + W * cell + 4, cy); }
+        else { ctx.textAlign = 'right'; ctx.fillText(r, x0 - 4, cy); }
+      }
+      const cstep = cell >= font * 1.6 ? 1 : cell * 5 >= font * 2.2 ? 5 : 10;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      for (let col = 1; col <= W; col++) {
+        if (cstep > 1 && col % cstep && col !== 1) continue;
+        ctx.fillText(col, x0 + (W - col) * cell + cell / 2, y0 + H * cell + 4);
+      }
+    }
+  }
+
+  function renderChart() {
+    const cv = el.chartCanvas;
+    if (!cv || !state.grid) return;
+    const cell = state.cell, numbers = checked(el.numbersInput, true);
+    const g = chartGeometry(cell, numbers);
+    let dpr = window.devicePixelRatio || 1;
+    dpr = Math.min(dpr, 16000 / g.w, 16000 / g.h, Math.sqrt(1.2e8 / (g.w * g.h)));
+    dpr = Math.max(dpr, 0.25);
+    cv.width = Math.round(g.w * dpr); cv.height = Math.round(g.h * dpr);
+    cv.style.width = g.w + 'px'; cv.style.height = g.h + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, g.w, g.h);
+    drawChart(ctx, 0, 0, cell, { numbers, symbols: checked(el.symbolsInput, true), grid: checked(el.gridInput, true), overlay: true });
+    state.layout = { m: g.m, cell };
+  }
+
+  /* ---------- Lejant ---------- */
+  function meters(count) {
+    const m = count * CM_PER_STITCH[stitch()] / 100;
+    return m < 10 ? m.toFixed(1).replace('.', ',') : fmt(Math.round(m));
+  }
+  function renderLegend() {
+    if (!el.legend || !state.grid) return;
+    const filet = isFilet(), empty = emptyIdx();
+    el.legend.innerHTML = state.palette.map((c, i) => {
+      const role = filet ? (i === empty ? ' · boş' : ' · dolu') : '';
+      const cls = 'legend-item' + (i === state.selected ? ' active' : '') + (i === state.mergeFrom ? ' merging' : '');
+      return '<div class="' + cls + '" data-i="' + i + '" title="Boyama rengi olarak seç">' +
+        '<span class="swatch" style="background:' + c.hex + '"></span>' +
+        '<input type="color" class="legend-color" data-i="' + i + '" value="' + c.hex.toLowerCase() + '" title="Rengi değiştir" aria-label="' + esc(c.name) + ' rengini değiştir">' +
+        '<span class="sym">' + c.sym + '</span>' +
+        '<span class="name">' + esc(c.name) + role + ' <small>' + c.hex + '</small></span>' +
+        '<span class="count">' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m</span></div>';
+    }).join('');
+  }
+
+  function selectColor(i) {
+    state.selected = i;
+    if (el.legend) el.legend.querySelectorAll('.legend-item').forEach((n) => n.classList.toggle('active', +n.dataset.i === i));
+    updateToolbar();
+  }
+
+  function changeColor(i, value) {
+    const c = state.palette[i];
+    if (!c || !/^#[0-9a-f]{6}$/i.test(value) || c.hex === value.toUpperCase()) return;
+    pushUndo();
+    Object.assign(c, parseHex(value));
+    decorate(c, i, c.count);
+    state.edited = true;
+    renderAll();
+  }
+
+  function addColor() {
+    if (!state.grid) { toast('Önce bir şema oluştur'); return; }
+    if (state.palette.length >= MAX_COLORS) { toast('En fazla ' + MAX_COLORS + ' renk ekleyebilirsin'); return; }
+    const v = (el.newColorInput && el.newColorInput.value) || '#e8a0b4';
+    pushUndo();
+    const c = parseHex(v);
+    state.palette.push(decorate(c, state.palette.length, 0));
+    state.selected = state.palette.length - 1;
+    if (!state.tool) setTool('pen');
+    renderAll();
+    toast(c.name + ' eklendi, kalemle boyayabilirsin');
+  }
+
+  function startMerge() {
+    if (!state.grid) return;
+    if (state.palette.length < 2) { toast('Birleştirmek için en az iki renk gerekli'); return; }
+    if (state.mergeFrom !== null) { cancelMerge(); return; }
+    state.mergeFrom = state.selected;
+    if (el.mergeColor) el.mergeColor.classList.add('active');
+    document.body.classList.add('merge-mode');
+    renderLegend();
+    toast(state.palette[state.selected].name + ' hangi renge katılsın? Listeden seç (vazgeçmek için Esc)');
+  }
+  function cancelMerge() {
+    state.mergeFrom = null;
+    if (el.mergeColor) el.mergeColor.classList.remove('active');
+    document.body.classList.remove('merge-mode');
+    renderLegend();
+  }
+  function mergeInto(target) {
+    const from = state.mergeFrom;
+    cancelMerge();
+    if (from === null || from === target) return;
+    pushUndo();
+    const g = state.grid, fromName = state.palette[from].name, toName = state.palette[target].name;
+    for (let i = 0; i < g.length; i++) {
+      if (g[i] === from) g[i] = target;
+      if (g[i] > from) g[i]--;
+    }
+    state.palette.splice(from, 1);
+    setPalette(state.palette);
+    state.selected = target > from ? target - 1 : target;
+    afterEdit();
+    toast(fromName + ', ' + toName + ' ile birleştirildi');
+  }
+
+  /* ---------- Talimatlar ---------- */
+  function renderInstructions() {
+    if (!el.instructions || !state.grid) return;
+    const total = stepCount(), c2c = isC2C();
+    const minD = Math.min(state.W, state.H), maxD = Math.max(state.W, state.H);
+    const parts = [];
+    for (let s = 0; s < total; s++) {
+      let head;
+      if (c2c) {
+        const note = s < minD - 1 ? 'artır' : s >= maxD - 1 ? (s === total - 1 ? 'son kare' : 'azalt') : 'bir kenarda artır, diğerinde azalt';
+        head = '<b>' + (s + 1) + '. Çapraz</b> (' + note + ', ' + stepDir(s) + '): ';
+      } else {
+        head = '<b>' + (s + 1) + '. Sıra</b> (' + stepDir(s) + '): ';
+      }
+      parts.push('<li class="row-line' + (state.done.has(s) ? ' done' : '') + '" data-i="' + s + '">' + head + stepText(s, true) + '</li>');
+    }
+    let intro;
+    if (c2c) intro = 'Sağ alt köşeden başla. Her çapraz, şemadaki bir köşegendir. Bitirdiğin satıra tıkla.';
+    else if (isFilet()) intro = '1. sıra en alttadır. Dolu kare: 3 çubuk; boş kare: 1 çubuk + 2 zincir. Bitirdiğin sıraya tıkla.';
+    else intro = '1. sıra en alttaki sıradır ve sağdan sola okunur; her sırada yön değişir. Bitirdiğin sıraya tıkla.';
+    el.instructions.innerHTML = '<p class="hint">' + intro + '</p><ol>' + parts.join('') + '</ol>';
+    updateProgress();
+  }
+
+  function updateProgress() {
+    const total = stepCount();
+    if (el.instructions) {
+      el.instructions.querySelectorAll('li.row-line').forEach((li) => {
+        const i = +li.dataset.i;
+        li.classList.toggle('done', state.done.has(i));
+        li.classList.toggle('current', i === state.cur);
+      });
+    }
+    const done = state.done.size, pct = total ? Math.round(done / total * 100) : 0;
+    if (el.progressFill) el.progressFill.style.width = pct + '%';
+    if (el.progressText) el.progressText.textContent = done + ' / ' + total + (isC2C() ? ' çapraz' : ' sıra') + ' tamamlandı (%' + pct + ')';
+  }
+
+  /* ---------- Sıra takipçisi ---------- */
+  function updateTracker(scroll) {
+    if (!state.grid) return;
+    const total = stepCount(), s = state.cur, word = isC2C() ? 'çapraz' : 'sıra';
+    if (el.trackLabel) el.trackLabel.textContent = (isC2C() ? 'Çapraz ' : 'Sıra ') + (s + 1) + ' / ' + total;
+    if (el.trackDir) el.trackDir.textContent = stepDir(s) + (state.done.has(s) ? ' · bitti' : '');
+    if (el.trackText) el.trackText.textContent = stepText(s, false);
+    if (el.trackPrev) { el.trackPrev.textContent = '◀ Önceki ' + word; el.trackPrev.disabled = s <= 0; }
+    if (el.trackNext) { el.trackNext.textContent = 'Sonraki ' + word + ' ▶'; el.trackNext.disabled = s >= total - 1; }
+    updateProgress();
+    if (scroll && el.instructions) {
+      const li = el.instructions.querySelector('li.row-line[data-i="' + s + '"]');
+      if (li) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+  function goStep(s) {
+    if (!state.grid) return;
+    s = clamp(s, 0, stepCount() - 1);
+    if (s === state.cur) return;
+    state.cur = s;
+    renderChart();
+    updateTracker(true);
+  }
+  function finishStep() {
+    if (!state.grid) return;
+    state.done.add(state.cur);
+    saveDone();
+    const total = stepCount();
+    if (state.cur < total - 1) state.cur++;
+    else toast('Tebrikler, şemanın tamamı bitti!');
+    renderChart();
+    updateTracker(true);
+  }
+
+  /* ---------- İstatistik ve tahminler ---------- */
+  function renderStats() {
+    if (!el.stats || !state.grid) return;
+    const total = state.W * state.H;
+    el.stats.textContent = state.W + ' × ' + state.H + ' ilmek · ' + fmt(total) + ' ilmek · ' +
+      state.palette.length + ' renk · ~' + meters(total) + ' m iplik (' + STITCH_NAMES[stitch()] + ')';
+  }
+
+  function estimates() {
+    const total = stepCount();
+    let changes = 0, starts = 0, maxBob = 0, prev = new Set();
+    for (let s = 0; s < total; s++) {
+      const r = runs(stepCells(s)), cur = new Set();
+      changes += r.length - 1;
+      r.forEach((run) => {
+        // Önceki sırada bu renk yoksa yeni bir iplik parçası başlar
+        if (!prev.has(run.c) && !cur.has(run.c)) starts++;
+        cur.add(run.c);
+      });
+      maxBob = Math.max(maxBob, cur.size);
+      prev = cur;
+    }
+    return { changes, ends: starts * 2, maxBob };
+  }
+
+  function renderEstimates() {
+    if (!el.estimates || !state.grid) return;
+    const sz = SIZE_CM[stitch()];
+    const size = Math.round(state.W * sz[0]) + ' × ' + Math.round(state.H * sz[1]) + ' cm';
+    let rows;
+    if (isFilet()) {
+      const empty = emptyIdx();
+      const full = state.grid.reduce((a, v) => a + (v !== empty ? 1 : 0), 0);
+      rows = [['Dolu kare', fmt(full)], ['Boş kare', fmt(state.grid.length - full)], ['Tahmini ölçü', size]];
+    } else {
+      const e = estimates();
+      rows = [
+        ['Renk değişimi', fmt(e.changes)],
+        ['Gizlenecek uç (yakl.)', fmt(e.ends)],
+        ['Aynı anda en çok yumak', String(e.maxBob)],
+        ['Tahmini ölçü', size]
+      ];
+    }
+    el.estimates.innerHTML = rows.map((r) => '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>').join('');
+  }
+
+  /* ---------- Araçlar ---------- */
+  const CURSORS = { pen: 'crosshair', fill: 'cell', pick: 'copy' };
+  function setTool(t) {
+    state.tool = t || null;
+    document.querySelectorAll('.tool[data-tool]').forEach((b) => {
+      const a = b.dataset.tool === state.tool;
+      b.classList.toggle('active', a);
+      b.setAttribute('aria-pressed', a ? 'true' : 'false');
+    });
+    document.body.classList.toggle('paint-mode', !!state.tool);
+    if (el.chartCanvas) {
+      el.chartCanvas.style.touchAction = state.tool ? 'none' : '';
+      el.chartCanvas.style.cursor = CURSORS[state.tool] || 'pointer';
+    }
+  }
+
+  function updateToolbar() {
+    const c = state.palette[state.selected];
+    if (el.currentSwatch) el.currentSwatch.style.background = c ? c.hex : 'transparent';
+    if (el.currentName) el.currentName.textContent = c ? c.sym + ' · ' + c.name : '—';
+    if (el.undoBtn) el.undoBtn.disabled = !state.undo.length;
+    if (el.redoBtn) el.redoBtn.disabled = !state.redo.length;
+  }
+
+  function cellAt(e) {
+    const rect = el.chartCanvas.getBoundingClientRect();
+    const { m, cell } = state.layout;
+    const x = Math.floor((e.clientX - rect.left - m) / cell), y = Math.floor((e.clientY - rect.top) / cell);
+    if (x < 0 || y < 0 || x >= state.W || y >= state.H) return null;
+    return { x, y, i: y * state.W + x };
+  }
+
+  function paintAt(e) {
+    const p = cellAt(e);
+    if (!p || state.grid[p.i] === state.selected) return;
+    state.grid[p.i] = state.selected;
+    state.strokeChanged = true;
+    renderChart();
+  }
+  function finishPaint() {
+    if (!state.painting) return;
+    state.painting = false;
+    if (!state.strokeChanged) { state.undo.pop(); updateToolbar(); return; }
+    afterEdit();
+  }
+
+  function floodFill(start) {
+    const { W, H, grid } = state, from = grid[start], to = state.selected;
+    if (from === to) return false;
+    const stack = [start];
+    while (stack.length) {
+      const i = stack.pop();
+      if (grid[i] !== from) continue;
+      grid[i] = to;
+      const x = i % W, y = (i - x) / W;
+      if (x > 0) stack.push(i - 1);
+      if (x < W - 1) stack.push(i + 1);
+      if (y > 0) stack.push(i - W);
+      if (y < H - 1) stack.push(i + W);
+    }
+    return true;
+  }
+
+  function flip(horizontal) {
+    if (!state.grid) return;
+    pushUndo();
+    const { W, H, grid } = state, out = new Uint8Array(grid.length);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      out[y * W + x] = horizontal ? grid[y * W + (W - 1 - x)] : grid[(H - 1 - y) * W + x];
+    }
+    state.grid = out;
+    afterEdit();
+  }
+
+  // Dört komşusundan hiçbiri kendi renginde olmayan tek ilmekleri, çevredeki en yaygın renge çevir
+  function denoise() {
+    if (!state.grid) return;
+    const { W, H, grid } = state, out = grid.slice(), tally = new Uint32Array(state.palette.length);
+    let changed = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = grid[y * W + x];
+      let alone = true;
+      tally.fill(0);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const n = grid[yy * W + xx];
+        tally[n]++;
+        if (n === v && (!dx || !dy)) alone = false;
+      }
+      if (!alone) continue;
+      let best = v, bc = 0;
+      for (let c = 0; c < tally.length; c++) if (tally[c] > bc) { bc = tally[c]; best = c; }
+      if (best !== v) { out[y * W + x] = best; changed++; }
+    }
+    if (!changed) { toast('Temizlenecek tek ilmek bulunamadı'); return; }
+    pushUndo();
+    state.grid = out;
+    afterEdit();
+    toast(changed + ' tek ilmek temizlendi');
+  }
+
+  /* ---------- PNG dışa aktarma ---------- */
+  function exportPng() {
+    if (!state.grid) { toast('Önce bir şema oluştur'); return; }
+    const cell = 20, pad = 30, titleH = 70, footH = 50;
+    const g = chartGeometry(cell, true);
+    const colW = 260, rowH = 30;
+    const width = Math.max(g.w + pad * 2, 600);
+    const perRow = Math.max(1, Math.floor((width - pad * 2) / colW));
+    const legendH = 40 + Math.ceil(state.palette.length / perRow) * rowH;
+    const height = titleH + g.h + legendH + footH + pad;
+    if (width * height > 2.6e8) { toast('Şema dışa aktarmak için çok büyük'); return; }
+    const cv = document.createElement('canvas'); cv.width = width; cv.height = height;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#222'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillText('İlmek İlmek Şeması', pad, 42);
+    ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#666';
+    ctx.fillText(subtitle(), pad, 62);
+    drawChart(ctx, Math.round((width - g.w) / 2), titleH, cell, { numbers: true, symbols: true, grid: true, overlay: false });
+    let ly = titleH + g.h + 30;
+    ctx.font = 'bold 16px system-ui, sans-serif'; ctx.fillStyle = '#222'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Renkler', pad, ly); ly += 24;
+    legendRows().forEach((r, i) => {
+      const x = pad + (i % perRow) * colW, y = ly + Math.floor(i / perRow) * rowH;
+      ctx.fillStyle = r.fill; ctx.fillRect(x, y - 10, 20, 20);
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y - 9.5, 19, 19);
+      ctx.fillStyle = r.ink; ctx.textAlign = 'center';
+      ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillText(r.sym, x + 10, y + 1);
+      ctx.fillStyle = '#333'; ctx.textAlign = 'left'; ctx.font = '13px system-ui, sans-serif';
+      ctx.fillText(r.label, x + 28, y);
+    });
+    ctx.textAlign = 'center'; ctx.fillStyle = '#999'; ctx.font = 'italic 13px system-ui, sans-serif';
+    ctx.fillText('Made by Turhan Sarımsak', width / 2, height - 22);
+    cv.toBlob((blob) => {
+      if (!blob) { toast('PNG oluşturulamadı'); return; }
+      download(blob, 'ilmek-sema.png');
+      toast('Şema PNG olarak indirildi');
+    }, 'image/png');
+  }
+
+  function subtitle() {
+    return state.W + ' × ' + state.H + ' ilmek · ' + state.palette.length + ' renk · ' + STITCH_NAMES[stitch()] + ' · Tahmini iplik: ' + meters(state.W * state.H) + ' m';
+  }
+  function legendRows() {
+    const filet = isFilet(), empty = emptyIdx();
+    return state.palette.map((c, i) => ({
+      fill: cellFill(i, empty),
+      ink: filet ? 'transparent' : (lum(c) > 140 ? '#000' : '#fff'),
+      sym: filet ? '' : c.sym,
+      label: (filet ? (i === empty ? 'Boş' : 'Dolu') + ' · ' : '') + c.name + ' · ' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m'
+    }));
+  }
+
+  /* ---------- SVG dışa aktarma ---------- */
+  function exportSvg() {
+    if (!state.grid) { toast('Önce bir şema oluştur'); return; }
+    const { W, H, grid, palette } = state;
+    const cell = 20, pad = 30, titleH = 70, footH = 50, colW = 260, rowH = 30;
+    const g = chartGeometry(cell, true), m = g.m;
+    const width = Math.max(g.w + pad * 2, 600);
+    const perRow = Math.max(1, Math.floor((width - pad * 2) / colW));
+    const height = titleH + g.h + 40 + Math.ceil(palette.length / perRow) * rowH + footH + pad;
+    const ox = Math.round((width - g.w) / 2) + m, oy = titleH;
+    const filet = isFilet(), empty = emptyIdx();
+    const out = [];
+    out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" font-family="system-ui, sans-serif">');
+    out.push('<rect width="100%" height="100%" fill="#fff"/>');
+    out.push('<text x="' + pad + '" y="42" font-size="28" font-weight="bold" fill="#222">İlmek İlmek Şeması</text>');
+    out.push('<text x="' + pad + '" y="62" font-size="14" fill="#666">' + esc(subtitle()) + '</text>');
+    // Hücreler: aynı renkli yatay parçalar tek dikdörtgen
+    out.push('<g shape-rendering="crispEdges">');
+    for (let y = 0; y < H; y++) {
+      let x = 0;
+      while (x < W) {
+        const v = grid[y * W + x];
+        let e = x + 1;
+        while (e < W && grid[y * W + e] === v) e++;
+        out.push('<rect x="' + (ox + x * cell) + '" y="' + (oy + y * cell) + '" width="' + ((e - x) * cell) + '" height="' + cell + '" fill="' + cellFill(v, empty) + '"/>');
+        x = e;
+      }
+    }
+    out.push('</g>');
+    if (!filet) {
+      out.push('<g font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="central">');
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const c = palette[grid[y * W + x]];
+        out.push('<text x="' + (ox + x * cell + cell / 2) + '" y="' + (oy + y * cell + cell / 2) + '" fill="' + (lum(c) > 140 ? '#333' : '#fff') + '">' + c.sym + '</text>');
+      }
+      out.push('</g>');
+    }
+    let thin = '', thick = '';
+    for (let x = 0; x <= W; x++) {
+      const seg = 'M' + (ox + x * cell) + ' ' + oy + 'V' + (oy + H * cell);
+      if ((W - x) % 10 === 0 || x === 0) thick += seg; else thin += seg;
+    }
+    for (let y = 0; y <= H; y++) {
+      const seg = 'M' + ox + ' ' + (oy + y * cell) + 'H' + (ox + W * cell);
+      if ((H - y) % 10 === 0 || y === 0) thick += seg; else thin += seg;
+    }
+    out.push('<path d="' + thin + '" stroke="#000" stroke-opacity="0.2" stroke-width="1" fill="none"/>');
+    out.push('<path d="' + thick + '" stroke="#000" stroke-opacity="0.65" stroke-width="1.5" fill="none"/>');
+    // Sıra ve sütun numaraları
+    out.push('<g font-size="' + g.font + '" fill="#555" dominant-baseline="central">');
+    for (let r = 1; r <= H; r++) {
+      const cy = oy + (H - r) * cell + cell / 2;
+      out.push(r % 2
+        ? '<text x="' + (ox + W * cell + 4) + '" y="' + cy + '">' + r + '</text>'
+        : '<text x="' + (ox - 4) + '" y="' + cy + '" text-anchor="end">' + r + '</text>');
+    }
+    for (let col = 1; col <= W; col++) {
+      out.push('<text x="' + (ox + (W - col) * cell + cell / 2) + '" y="' + (oy + H * cell + 4 + g.font / 2) + '" text-anchor="middle">' + col + '</text>');
+    }
+    out.push('</g>');
+    let ly = titleH + g.h + 30;
+    out.push('<text x="' + pad + '" y="' + ly + '" font-size="16" font-weight="bold" fill="#222" dominant-baseline="central">Renkler</text>');
+    ly += 24;
+    legendRows().forEach((r, i) => {
+      const x = pad + (i % perRow) * colW, y = ly + Math.floor(i / perRow) * rowH;
+      out.push('<rect x="' + x + '" y="' + (y - 10) + '" width="20" height="20" fill="' + r.fill + '" stroke="#000" stroke-opacity="0.3"/>');
+      if (r.sym) out.push('<text x="' + (x + 10) + '" y="' + (y + 1) + '" font-size="12" font-weight="bold" fill="' + r.ink + '" text-anchor="middle" dominant-baseline="central">' + r.sym + '</text>');
+      out.push('<text x="' + (x + 28) + '" y="' + y + '" font-size="13" fill="#333" dominant-baseline="central">' + esc(r.label) + '</text>');
+    });
+    out.push('<text x="' + (width / 2) + '" y="' + (height - 22) + '" font-size="13" font-style="italic" fill="#999" text-anchor="middle">Made by Turhan Sarımsak</text>');
+    out.push('</svg>');
+    download(new Blob([out.join('\n')], { type: 'image/svg+xml;charset=utf-8' }), 'ilmek-sema.svg');
+    toast('Şema SVG olarak indirildi');
+  }
+
+  /* ---------- Proje kaydet / yükle ---------- */
+  const SETTINGS = ['widthInput', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput', 'stitchType'];
+  function projectData() {
+    const settings = {};
+    SETTINGS.forEach((k) => { const n = el[k]; if (n) settings[k] = n.type === 'checkbox' ? n.checked : n.value; });
+    return {
+      app: 'ilmek-ilmek', v: 2, W: state.W, H: state.H, grid: Array.from(state.grid),
+      palette: state.palette.map((c) => ({ r: c.r, g: c.g, b: c.b })),
+      settings, done: [...state.done], cur: state.cur, cell: state.cell, src: state.src || null
+    };
+  }
+  function applyProject(d) {
+    if (!d || !Array.isArray(d.grid) || !Array.isArray(d.palette) || d.grid.length !== d.W * d.H) return false;
+    if (state.grid) pushUndo();
+    Object.keys(d.settings || {}).forEach((k) => {
+      const n = el[k]; if (!n || SETTINGS.indexOf(k) < 0) return;
+      if (n.type === 'checkbox') n.checked = !!d.settings[k]; else n.value = d.settings[k];
+    });
+    state.img = null; state.src = d.src || null;
+    if (el.previewImg) el.previewImg.hidden = true;
+    state.W = d.W; state.H = d.H; state.grid = Uint8Array.from(d.grid);
+    setPalette(d.palette); recount();
+    state.done = new Set(d.done || []);
+    state.cur = clamp(d.cur != null ? d.cur : firstUndone(), 0, stepCount() - 1);
+    state.cell = clamp(d.cell || 14, 4, 40);
+    state.selected = 0; state.edited = false;
+    if (state.src) {
+      // Kayıtlı fotoğraf: ayar değişince şema yeniden hesaplanabilsin
+      const img = new Image();
+      img.onload = () => {
+        state.img = img;
+        if (el.previewImg) { el.previewImg.src = state.src; el.previewImg.hidden = false; }
+      };
+      img.src = state.src;
+    }
+    updateHeightOut();
+    if (el.heightOut) el.heightOut.textContent = 'Yükseklik: ' + state.H + ' sıra';
+    saveDone();
+    showChart(); renderAll();
+    return true;
+  }
+
+  function saveProject() {
+    if (!state.grid) { toast('Kaydedilecek bir şema yok'); return; }
+    try { localStorage.setItem(STORE_PROJECT, JSON.stringify(projectData())); toast('Proje bu tarayıcıya kaydedildi'); }
+    catch (e) { toast('Kaydedilemedi: tarayıcı depolama alanı dolu. "Dosyaya kaydet"i dene.'); }
+  }
+  function loadProject() {
+    let d;
+    try { d = JSON.parse(localStorage.getItem(STORE_PROJECT) || 'null'); } catch (e) { d = null; }
+    if (!d) { toast('Kayıtlı proje bulunamadı'); return; }
+    toast(applyProject(d) ? 'Proje açıldı' : 'Kayıtlı proje bozuk görünüyor');
+  }
+  function exportJson() {
+    if (!state.grid) { toast('Kaydedilecek bir şema yok'); return; }
+    download(new Blob([JSON.stringify(projectData())], { type: 'application/json' }), 'ilmek-proje.json');
+    toast('Proje dosyası indirildi');
+  }
+  function importJson(file) {
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      let d = null;
+      try { d = JSON.parse(r.result); } catch (e) { /* aşağıda */ }
+      toast(applyProject(d) ? 'Proje dosyadan açıldı' : 'Bu dosya bir İlmek İlmek projesi değil');
+    };
+    r.onerror = () => toast('Dosya okunamadı');
+    r.readAsText(file);
+  }
+
+  /* ---------- Olaylar ---------- */
+  let debounceTimer = null;
+  function scheduleGenerate() {
+    updateHeightOut();
+    if (!state.img) return;
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(generate, 250);
+  }
+
+  on(el.fileInput, 'change', (e) => { loadFile(e.target.files && e.target.files[0]); e.target.value = ''; });
+  if (el.dropZone) {
+    // #dropZone bir <label for="fileInput">; tıklama zaten dosya seçiciyi açar
+    ['dragenter', 'dragover'].forEach((t) => on(el.dropZone, t, (e) => { e.preventDefault(); el.dropZone.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach((t) => on(el.dropZone, t, (e) => { e.preventDefault(); el.dropZone.classList.remove('dragover'); }));
+    on(el.dropZone, 'drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadFile(f); });
+  }
+  on(window, 'dragover', (e) => e.preventDefault());
+  on(window, 'drop', (e) => e.preventDefault());
+  on(document, 'paste', (e) => {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const it of items) {
+      if (it.type && it.type.indexOf('image/') === 0) { loadFile(it.getAsFile()); e.preventDefault(); return; }
+    }
+  });
+
+  ['widthInput', 'colorsInput', 'brightnessInput', 'contrastInput'].forEach((k) => on(el[k], 'input', scheduleGenerate));
+  on(el.ditherInput, 'change', scheduleGenerate);
+  on(el.stitchType, 'change', () => {
+    updateHeightOut();
+    if (state.img) scheduleGenerate();
+    else if (state.grid) { loadDone(); state.cur = firstUndone(); renderAll(); }
+  });
+  ['symbolsInput', 'gridInput', 'numbersInput'].forEach((k) => on(el[k], 'change', renderChart));
+  on(el.generateBtn, 'click', () => { clearTimeout(debounceTimer); generate(); });
+
+  const zoom = (f) => {
+    state.cell = clamp(Math.round(state.cell * f * 100) / 100, 4, 40);
+    renderChart();
+  };
+  on(el.zoomIn, 'click', () => zoom(1.25));
+  on(el.zoomOut, 'click', () => zoom(1 / 1.25));
+
+  // Araç çubuğu
+  document.querySelectorAll('.tool[data-tool]').forEach((b) => on(b, 'click', () => {
+    setTool(state.tool === b.dataset.tool ? null : b.dataset.tool);
+  }));
+  on(el.undoBtn, 'click', undo);
+  on(el.redoBtn, 'click', redo);
+  on(el.flipH, 'click', () => flip(true));
+  on(el.flipV, 'click', () => flip(false));
+  on(el.denoise, 'click', denoise);
+
+  // Şema üzerinde tıklama
+  on(el.chartCanvas, 'pointerdown', (e) => {
+    if (!state.grid) return;
+    const p = cellAt(e);
+    if (state.tool === 'pen') {
+      e.preventDefault();
+      pushUndo();
+      state.painting = true; state.strokeChanged = false;
+      try { el.chartCanvas.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+      paintAt(e);
+    } else if (!p) {
+      return;
+    } else if (state.tool === 'fill') {
+      e.preventDefault();
+      pushUndo();
+      if (floodFill(p.i)) afterEdit(); else { state.undo.pop(); updateToolbar(); }
+    } else if (state.tool === 'pick') {
+      e.preventDefault();
+      selectColor(state.grid[p.i]);
+      setTool('pen');
+      toast('Renk alındı: ' + state.palette[state.selected].name);
+    } else {
+      goStep(stepOf(p.x, p.y));
+    }
+  });
+  on(el.chartCanvas, 'pointermove', (e) => { if (state.painting) paintAt(e); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => on(el.chartCanvas, t, finishPaint));
+
+  // Lejant
+  on(el.legend, 'click', (e) => {
+    if (e.target.matches('input')) return;
+    const item = e.target.closest('.legend-item');
+    if (!item) return;
+    const i = +item.dataset.i;
+    if (state.mergeFrom !== null) { mergeInto(i); return; }
+    selectColor(i);
+    const c = state.palette[i];
+    toast(state.tool ? 'Boyama rengi: ' + c.name + ' (' + c.sym + ')' : c.name + ' seçildi. Boyamak için Kalem\'i seç.');
+  });
+  on(el.legend, 'change', (e) => {
+    if (e.target.matches('input.legend-color')) changeColor(+e.target.dataset.i, e.target.value);
+  });
+  on(el.addColor, 'click', addColor);
+  on(el.mergeColor, 'click', startMerge);
+
+  // Talimatlar
+  on(el.instructions, 'click', (e) => {
+    const li = e.target.closest('li.row-line');
+    if (!li) return;
+    const i = +li.dataset.i;
+    if (state.done.has(i)) state.done.delete(i); else state.done.add(i);
+    saveDone(); renderChart(); updateTracker(false);
+  });
+
+  // Takipçi
+  on(el.trackPrev, 'click', () => goStep(state.cur - 1));
+  on(el.trackNext, 'click', () => goStep(state.cur + 1));
+  on(el.trackDone, 'click', finishStep);
+
+  // Boş şema ve desenler
+  on(el.blankBtn, 'click', blankChart);
+  on(el.templateGrid, 'click', (e) => {
+    const b = e.target.closest('[data-template]');
+    if (b) loadTemplate(b.dataset.template);
+  });
+
+  on(el.resetProgress, 'click', () => {
+    if (!state.grid) return;
+    state.done.clear(); state.cur = 0; saveDone(); renderChart(); updateTracker(true);
+    toast('İlerleme sıfırlandı');
+  });
+  on(el.downloadPng, 'click', exportPng);
+  on(el.downloadSvg, 'click', exportSvg);
+  on(el.printBtn, 'click', () => window.print());
+  on(el.saveProject, 'click', saveProject);
+  on(el.loadProject, 'click', loadProject);
+  on(el.exportJson, 'click', exportJson);
+  on(el.importJson, 'click', () => { if (el.importFile) el.importFile.click(); });
+  on(el.importFile, 'change', (e) => { importJson(e.target.files && e.target.files[0]); e.target.value = ''; });
+
+  // Klavye
+  on(document, 'keydown', (e) => {
+    if (e.key === 'Escape' && state.mergeFrom !== null) { cancelMerge(); return; }
+    if (isField(e.target) || !state.grid) return;
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+      return;
+    }
+    if (e.altKey) return;
+    if (e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1); }
+    else if (k === 'b') setTool(state.tool === 'pen' ? null : 'pen');
+    else if (k === 'g') setTool(state.tool === 'fill' ? null : 'fill');
+    else if (k === 'i') setTool(state.tool === 'pick' ? null : 'pick');
+  });
+
+  /* ---------- Başlangıç ---------- */
+  setTool(null);
+  updateHeightOut();
+  updateProgress();
+})();
