@@ -8,7 +8,7 @@
   /* ---------- Yardımcılar ---------- */
   const $ = (id) => document.getElementById(id);
   const el = {};
-  ['dropZone', 'fileInput', 'previewImg', 'widthInput', 'heightOut', 'colorsInput', 'colorsOut',
+  ['dropZone', 'fileInput', 'previewImg', 'widthInput', 'heightInput', 'lockRatio', 'fitMode', 'fitWrap', 'heightOut', 'colorsInput', 'colorsOut',
     'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput',
     'stitchType', 'generateBtn', 'zoomIn', 'zoomOut', 'downloadPng', 'downloadSvg', 'printBtn',
     'saveProject', 'loadProject', 'exportJson', 'importJson', 'importFile', 'resetProgress',
@@ -224,8 +224,16 @@
   function gridSize() {
     const W = clamp(Math.round(num(el.widthInput, 50)), 10, 200);
     if (!state.img) return { W, H: 0 };
-    const H = Math.max(1, Math.round(W * (state.img.height / state.img.width) * ROWS_FACTOR[stitch()]));
+    if (!locked()) return { W, H: clamp(Math.round(num(el.heightInput, W)), 5, 200) };
+    const H = clamp(Math.round(W * (state.img.height / state.img.width) * ROWS_FACTOR[stitch()]), 1, 200);
     return { W, H };
+  }
+  function locked() { return !el.lockRatio || el.lockRatio.checked; }
+  // Oran kilitliyken yükseklik değişirse genişliği hesapla
+  function widthFromHeight() {
+    if (!state.img || !locked()) return;
+    const H = clamp(Math.round(num(el.heightInput, 38)), 5, 200);
+    el.widthInput.value = clamp(Math.round(H / ((state.img.height / state.img.width) * ROWS_FACTOR[stitch()])), 10, 200);
   }
   function updateHeightOut() {
     const { H } = gridSize();
@@ -233,6 +241,8 @@
       const h = H || (state.grid ? state.H : 0);
       el.heightOut.textContent = h ? 'Yükseklik: ' + h + ' sıra' : 'Yükseklik: —';
     }
+    if (el.heightInput && locked() && H && document.activeElement !== el.heightInput) el.heightInput.value = H;
+    if (el.fitWrap) el.fitWrap.hidden = locked();
     if (el.colorsOut) el.colorsOut.textContent = isFilet() ? '2' : String(num(el.colorsInput, 8));
   }
 
@@ -267,6 +277,16 @@
   /* ---------- Görsel işleme ---------- */
   function sampleImage(W, H) {
     let src = state.img, sw = src.width, sh = src.height;
+    // Oran serbest + kırp modu: hedef orana göre ortadan kırp
+    if (!locked() && (!el.fitMode || el.fitMode.value === 'crop')) {
+      const want = H / (W * ROWS_FACTOR[stitch()]); // hedef görsel oranı (y/x)
+      let cw = sw, ch = sh;
+      if (sh / sw > want) ch = Math.round(sw * want); else cw = Math.round(sh / want);
+      const c = document.createElement('canvas'); c.width = Math.max(1, cw); c.height = Math.max(1, ch);
+      const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cw, ch);
+      cx.drawImage(src, Math.round((sw - cw) / 2), Math.round((sh - ch) / 2), cw, ch, 0, 0, cw, ch);
+      src = c; sw = cw; sh = ch;
+    }
     // Kademeli küçültme: alan ortalamasına yakın sonuç
     while (sw > W * 2 && sh > H * 2) {
       const nw = Math.max(W, Math.floor(sw / 2)), nh = Math.max(H, Math.floor(sh / 2));
@@ -1138,7 +1158,7 @@
   }
 
   /* ---------- Proje kaydet / yükle ---------- */
-  const SETTINGS = ['widthInput', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput', 'stitchType'];
+  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput', 'stitchType'];
   function projectData() {
     const settings = {};
     SETTINGS.forEach((k) => { const n = el[k]; if (n) settings[k] = n.type === 'checkbox' ? n.checked : n.value; });
@@ -1233,6 +1253,9 @@
   });
 
   ['widthInput', 'colorsInput', 'brightnessInput', 'contrastInput'].forEach((k) => on(el[k], 'input', scheduleGenerate));
+  on(el.heightInput, 'input', () => { widthFromHeight(); scheduleGenerate(); });
+  on(el.lockRatio, 'change', () => { updateHeightOut(); scheduleGenerate(); });
+  on(el.fitMode, 'change', scheduleGenerate);
   on(el.ditherInput, 'change', scheduleGenerate);
   on(el.stitchType, 'change', () => {
     updateHeightOut();

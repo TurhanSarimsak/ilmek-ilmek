@@ -64,11 +64,20 @@
         <h2 class="card-title"><span class="step">2</span> Ayarlar</h2>
 
         <div class="field">
-          <label for="widthInput">Genişlik (ilmek)</label>
-          <div class="row-inline">
-            <input type="number" id="widthInput" min="10" max="200" value="50">
-            <span id="heightOut" class="muted">Yükseklik: — sıra</span>
+          <div class="row-inline size-row">
+            <label>Genişlik <small class="muted">(ilmek)</small><input type="number" id="widthInput" min="10" max="200" value="50"></label>
+            <span class="muted" aria-hidden="true">×</span>
+            <label>Yükseklik <small class="muted">(sıra)</small><input type="number" id="heightInput" min="5" max="200" value="38"></label>
           </div>
+          <label class="check"><input type="checkbox" id="lockRatio" checked> Fotoğrafın oranını koru</label>
+          <div id="fitWrap" hidden>
+            <label for="fitMode">Fotoğraf bu boyuta nasıl sığsın?</label>
+            <select id="fitMode">
+              <option value="crop">Ortadan kırp (bozulmaz)</option>
+              <option value="stretch">Esnet (tamamı görünür)</option>
+            </select>
+          </div>
+          <span id="heightOut" class="muted" hidden></span>
         </div>
 
         <div class="field">

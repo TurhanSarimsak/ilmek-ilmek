@@ -525,3 +525,8 @@ body.merge-mode .legend-item{cursor:copy}
 .tracker-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .tracker-row{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #trackText{font-size:.85rem;overflow-wrap:anywhere}
+.size-row{display:flex;align-items:flex-end;gap:8px}
+.size-row label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.size-row input{width:100%}
+.size-row > span{padding-bottom:8px;font-family:"IBM Plex Mono",monospace}
+#fitWrap{display:flex;flex-direction:column;gap:4px;margin-top:6px}
