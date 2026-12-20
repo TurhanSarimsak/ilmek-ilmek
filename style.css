@@ -496,7 +496,8 @@ footer .heart { color: var(--red); }
   @page { margin: 12mm; }
   body { background: #fff; display: block; font-size: 11pt; }
   .site-header, .sidebar, footer, .site-footer, .toast, .empty-state, .progress, .note,
-  .chart-head .stats, .toolbar, .tracker, .modal, .btn, .chart-card::before { display: none !important; }
+  .chart-head .stats, .toolbar, .tracker, .modal, .btn, .chart-card::before,
+  .tabbar, .knit, .zoom-m, .empty-cta, .progress-m { display: none !important; }
   .layout { display: block; padding: 0; max-width: none; }
   .card, .panel { box-shadow: none; border: none; padding: 0; margin-bottom: 1rem; background: none; }
   .card-title { border-bottom: 1px solid #000; }
@@ -530,3 +531,153 @@ body.merge-mode .legend-item{cursor:copy}
 .size-row input{width:100%}
 .size-row > span{padding-bottom:8px;font-family:"IBM Plex Mono",monospace}
 #fitWrap{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+
+/* ---------- Sığdır / mobil yardımcıları (masaüstünde gizli) ---------- */
+.zoom-btns #fitBtn { height: 36px; padding: 0 .7rem; font-size: .8rem; }
+.zoom-m, .empty-cta, .progress-m, .tabbar { display: none; }
+#chartCanvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.instructions:empty::before { content: "Şema oluşturunca sıra sıra talimatlar burada görünür."; color: var(--muted); font-style: italic; font-family: var(--serif); }
+.knit-btn { background: var(--ink); color: var(--paper); }
+.knit-btn:hover { background: var(--ink-2); color: var(--paper); }
+
+/* ---------- Örme modu ---------- */
+body.knit-open { overflow: hidden; }
+.knit {
+  position: fixed; inset: 0; z-index: 95;
+  display: flex; flex-direction: column; gap: .65rem;
+  background: var(--paper);
+  padding: max(.8rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+.knit > * { width: 100%; max-width: 720px; margin-inline: auto; }
+.knit-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: .6rem; border-bottom: 2px solid var(--ink); }
+.knit-top .btn { min-height: 48px; padding: 0 1.1rem; }
+.knit-kicker { font-family: var(--mono); font-size: .72rem; color: var(--red); letter-spacing: .08em; text-transform: uppercase; }
+.knit-title { margin: .1rem 0 .35rem; font-family: var(--serif); font-weight: 800; font-size: clamp(2.6rem, 12vw, 3.6rem); line-height: .95; letter-spacing: -.03em; }
+.knit-title small { font-size: .38em; font-weight: 400; font-style: italic; color: var(--ink-2); letter-spacing: 0; margin-left: .15rem; }
+.knit-dir { display: inline-block; font-family: var(--mono); font-weight: 600; font-size: 1.05rem; background: var(--ink); color: var(--paper); padding: .2rem .6rem; border-radius: 2px; }
+.knit-dir.is-done { background: var(--moss); }
+.knit-progress { height: 8px; border: 1.5px solid var(--ink); border-radius: 2px; overflow: hidden; background: var(--sheet); flex-shrink: 0; }
+.knit-strip { display: flex; justify-content: center; padding: 6px; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 2px; flex-shrink: 0; }
+.knit-strip canvas { display: block; image-rendering: pixelated; }
+.knit-sum { margin: 0; font-family: var(--mono); font-size: .8rem; color: var(--ink-2); }
+.knit-runs { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0 auto; padding: 0 4px 4px 0; display: flex; flex-direction: column; gap: .55rem; }
+.knit-run { display: grid; grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr); border: 2px solid var(--ink); border-radius: 3px; background: var(--sheet); box-shadow: var(--hard-sm); flex-shrink: 0; }
+.knit-run:first-child { box-shadow: 4px 4px 0 var(--red); }
+.kr-chip { display: flex; align-items: baseline; justify-content: center; gap: .4rem; padding: .55rem .8rem; border-right: 2px solid var(--ink); font-family: var(--mono); font-weight: 600; }
+.kr-chip b { font-size: 2.1rem; line-height: 1; }
+.kr-chip span { font-size: 1.1rem; opacity: .8; }
+.kr-chip em { font-style: normal; font-size: 1.6rem; line-height: 1; }
+.kr-meta { display: flex; flex-direction: column; justify-content: center; padding: .4rem .8rem; min-width: 0; }
+.kr-meta strong { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kr-meta small { font-family: var(--mono); color: var(--muted); font-size: .78rem; }
+.knit-nav { display: grid; grid-template-columns: 1fr 2fr; gap: .7rem; flex-shrink: 0; }
+.knit-nav .btn { min-height: 68px; font-size: 1.1rem; }
+.knit-nav .btn-primary { font-size: 1.15rem; }
+
+/* ---------- Telefon ---------- */
+@media screen and (max-width: 768px) {
+  body { font-size: 16px; padding-bottom: calc(66px + env(safe-area-inset-bottom)); overflow-x: clip; }
+
+  /* üst bant: sade */
+  .site-header { flex-wrap: nowrap; align-items: center; padding: .7rem 1rem .65rem; }
+  .site-header::after { bottom: -6px; left: 1rem; right: 1rem; }
+  .brand { gap: .65rem; }
+  .logo-mark { width: 34px; height: 34px; font-size: 1rem; }
+  .logo { font-size: 1.6rem; }
+  .tagline, .badge { display: none; }
+
+  /* tek sütun, sekmelere göre */
+  .layout { display: flex; flex-direction: column; align-items: stretch; gap: 1rem; padding: 1rem .75rem 1.25rem; }
+  .layout .card, .layout .panel { min-width: 0; max-width: 100%; }
+  .sidebar, .content, .grid-2 { display: contents; }
+  .chart-card { order: -1; }
+  body[data-tab="foto"] [data-tab]:not([data-tab="foto"]),
+  body[data-tab="ayar"] [data-tab]:not([data-tab="ayar"]),
+  body[data-tab="sema"] [data-tab]:not([data-tab="sema"]),
+  body[data-tab="talimat"] [data-tab]:not([data-tab="talimat"]) { display: none !important; }
+  .card, .panel { padding: .9rem .9rem 1rem; }
+  .chart-card::before { display: none; }
+  .card-title, .panel-title { font-size: 1.15rem; }
+
+  /* alt sekme çubuğu */
+  .tabbar {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
+    background: var(--sheet); border-top: 2px solid var(--ink);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .tabbar button {
+    appearance: none; -webkit-appearance: none; border: 0; background: none; margin: 0;
+    min-height: 62px; position: relative; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    font-size: .74rem; font-weight: 600; color: var(--ink-2);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar button + button { border-left: 1.5px dashed var(--rule); }
+  .tabbar svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar button.active { color: var(--red); background: var(--paper); }
+  .tabbar button.active::before { content: ""; position: absolute; top: -2px; left: 20%; right: 20%; height: 4px; background: var(--red); }
+
+  /* dokunma hedefleri */
+  .btn, .btn.small, .tool { min-height: 44px; }
+  .btn.small { font-size: .85rem; padding: .4rem .7rem; }
+  .btn-icon { width: 44px; height: 44px; font-size: 1.35rem; }
+  input[type="number"], input[type="text"], select, textarea { font-size: 16px; min-height: 44px; }
+  .field > label, .field > .label { font-size: .92rem; }
+  input[type="range"] { height: 44px; }
+  input[type="range"]::-webkit-slider-thumb { width: 26px; height: 30px; margin-top: -13px; }
+  input[type="range"]::-moz-range-thumb { width: 22px; height: 26px; }
+  .check { min-height: 44px; align-items: center; font-size: .95rem; }
+  .check input { width: 22px; height: 22px; margin: 0; }
+  .check input:checked::after { width: 6px; height: 11px; }
+  .checks { gap: 0; }
+  .drop-zone { min-height: 150px; padding: 1.75rem 1rem; }
+  .drop-text { font-size: 1.05rem; }
+  .template-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .template { font-size: .8rem; }
+  .btn-grid { grid-template-columns: 1fr 1fr; }
+  .tools-card .zoom { display: none; }
+
+  /* şema */
+  .chart-head { align-items: center; padding-bottom: .5rem; }
+  .chart-head .card-title { margin-bottom: 0; }
+  .stats { order: 3; width: 100%; font-size: .74rem; }
+  .zoom-m { display: flex; gap: .4rem; margin-left: auto; }
+  .zoom-m .btn { box-shadow: 1px 1px 0 var(--ink); border-width: 1.5px; }
+  .chart-wrap { max-height: calc(100dvh - 220px); padding: 6px; }
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: .4rem; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar > * { flex-shrink: 0; }
+  .toolbar .btn-group { flex-wrap: nowrap; }
+  .tool { padding: 0 .8rem; font-size: .88rem; border-color: var(--rule); }
+  .current-color { white-space: nowrap; padding: 0 .3rem; }
+
+  .tracker { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .6rem; }
+  .tracker-info { grid-column: 1 / -1; order: -1; }
+  #trackLabel { font-family: var(--serif); font-size: 1.25rem; }
+  #trackText { font-family: var(--mono); font-size: .85rem; }
+  #trackDone, .knit-btn { grid-column: 1 / -1; min-height: 50px; font-size: .95rem; }
+
+  .empty-state { padding: 1rem .1rem .5rem; }
+  .empty-state h3 { font-size: 1.45rem; }
+  .empty-cta { display: grid; gap: .6rem; margin-top: 1.2rem; }
+
+  /* renkler */
+  .legend, .instructions { max-height: none; overflow: visible; }
+  .legend-item, .legend-item:has(input[type="color"]) { grid-template-columns: 40px 22px minmax(0, 1fr); min-height: 56px; padding: .5rem .4rem; }
+  .legend-item .swatch { display: none; }
+  .legend-item input[type="color"] { width: 40px; height: 40px; }
+  .legend-item .count { grid-column: 3; text-align: left; }
+  .legend-actions input[type="color"] { width: 44px; height: 44px; }
+
+  /* talimatlar */
+  .progress-m { display: flex; margin: 0 0 .9rem; }
+  .row-line { min-height: 44px; padding: .7rem .7rem .7rem 2.5rem; font-size: .84rem; }
+  .row-line b { font-size: .92rem; }
+  .row-line::before { width: 20px; height: 20px; left: .6rem; top: .75rem; }
+  .row-line.done::after { left: calc(.6rem + 7px); top: calc(.75rem + 3px); width: 5px; height: 10px; }
+
+  .site-footer { flex-direction: column; padding: 1.2rem 1rem 1.4rem; }
+  .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "İlmek İlmek — Pixel Örgü Şeması",
+  "short_name": "İlmek İlmek",
+  "description": "Fotoğraftan pixel tığ işi örgü şeması oluştur, sıra sıra takip et.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#f4efe6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

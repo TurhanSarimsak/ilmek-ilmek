@@ -2,7 +2,14 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="İlmek İlmek">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.svg">
   <title>İlmek İlmek — Pixel Örgü Şema Oluşturucu</title>
   <meta name="description" content="Fotoğrafını yükle, saniyeler içinde Türkçe pixel tığ işi örgü şeması oluştur.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +18,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
-<body>
+<body data-tab="foto">
   <header class="site-header">
     <div class="brand">
       <span class="logo-mark" aria-hidden="true">İİ</span>
@@ -26,7 +33,7 @@
   <main class="layout">
     <!-- ===== Kenar çubuğu: kontroller ===== -->
     <aside class="sidebar">
-      <section class="card">
+      <section class="card" data-tab="foto">
         <h2 class="card-title"><span class="step">1</span> Fotoğraf</h2>
         <label id="dropZone" class="drop-zone" for="fileInput">
           
@@ -37,7 +44,7 @@
         <img id="previewImg" class="preview" alt="Yüklenen fotoğraf önizlemesi" hidden>
       </section>
 
-      <section class="card panel" id="blankPanel">
+      <section class="card panel" id="blankPanel" data-tab="foto">
         <h2 class="card-title panel-title">Boş şemadan başla</h2>
         <div class="row-inline">
           <div class="field">
@@ -60,7 +67,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-tab="ayar">
         <h2 class="card-title"><span class="step">2</span> Ayarlar</h2>
 
         <div class="field">
@@ -116,13 +123,14 @@
         <button type="button" id="generateBtn" class="btn btn-primary btn-block">Şemayı çıkar</button>
       </section>
 
-      <section class="card">
+      <section class="card tools-card" data-tab="sema">
         <h2 class="card-title"><span class="step">3</span> Araçlar</h2>
         <div class="zoom">
           <span class="muted">Yakınlaştır</span>
           <div class="zoom-btns">
             <button type="button" id="zoomOut" class="btn btn-icon" aria-label="Uzaklaştır">−</button>
             <button type="button" id="zoomIn" class="btn btn-icon" aria-label="Yakınlaştır">+</button>
+            <button type="button" id="fitBtn" class="btn" title="Şemayı genişliğe sığdır">Sığdır</button>
           </div>
         </div>
         <div class="btn-grid">
@@ -138,7 +146,7 @@
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </section>
 
-      <details class="card help">
+      <details class="card help" data-tab="foto">
         <summary>Nasıl kullanılır?</summary>
         <ul>
           <li>Sıralar <strong>alttan yukarı</strong> okunur; 1. sıra şemanın en altındadır.</li>
@@ -158,15 +166,20 @@
 
     <!-- ===== Ana alan: şema ===== -->
     <section class="content">
-      <div class="card chart-card">
+      <div class="card chart-card" data-tab="sema">
         <div class="chart-head">
           <h2 class="card-title">Şema</h2>
           <div id="stats" class="stats"></div>
+          <div class="zoom-m" aria-label="Yakınlaştırma">
+            <button type="button" id="zoomOutM" class="btn btn-icon" aria-label="Uzaklaştır">−</button>
+            <button type="button" id="zoomInM" class="btn btn-icon" aria-label="Yakınlaştır">+</button>
+            <button type="button" id="fitBtnM" class="btn">Sığdır</button>
+          </div>
         </div>
 
         <div id="emptyState" class="empty-state">
           
-          <h3>Henüz bir şema yok. Soldan bir fotoğraf yükle ya da boş şemadan başla.</h3>
+          <h3>Henüz bir şema yok. Bir fotoğraf yükle ya da boş şemadan başla.</h3>
           <ol class="steps">
             <li><span>1</span><strong>Fotoğraf yükle</strong><small>Sevdiğin bir görseli seç</small></li>
             <li class="arrow" aria-hidden="true">→</li>
@@ -174,7 +187,11 @@
             <li class="arrow" aria-hidden="true">→</li>
             <li><span>3</span><strong>Şemayı ör</strong><small>Sıra sıra takip et</small></li>
           </ol>
-          <p class="muted">Fotoğrafın yoksa soldaki "Boş şemadan başla" bölümünden çizmeye başlayabilirsin.</p>
+          <p class="muted">Fotoğrafın yoksa "Boş şemadan başla" bölümünden çizmeye başlayabilirsin.</p>
+          <div class="empty-cta">
+            <label for="fileInput" class="btn btn-primary">Fotoğraf seç</label>
+            <button type="button" class="btn" data-go="foto">Boş şema ya da hazır desen</button>
+          </div>
         </div>
 
         <div id="toolbar" class="toolbar" role="toolbar" aria-label="Düzenleme araçları" hidden>
@@ -208,6 +225,7 @@
           </div>
           <button type="button" id="trackNext" class="btn small">Sonraki sıra ▶</button>
           <button type="button" id="trackDone" class="btn small btn-primary">Bitir ve sonrakine geç</button>
+          <button type="button" id="knitBtn" class="btn small knit-btn" title="Örerken telefonda büyük ekranla takip et">Örme modu</button>
         </div>
 
         <div class="progress">
@@ -217,7 +235,7 @@
       </div>
 
       <div class="grid-2">
-        <div class="card">
+        <div class="card" data-tab="sema">
           <h2 class="card-title">Renkler &amp; Yün</h2>
           <dl id="estimates" class="estimate-list"></dl>
           <p class="note">Bir renge tıkla, boyarken o renk kullanılır. Rengin kutusuna tıklayıp tonunu değiştirebilirsin.</p>
@@ -228,8 +246,12 @@
             <button type="button" id="mergeColor" class="btn small">Bu rengi başka renkle birleştir</button>
           </div>
         </div>
-        <div class="card">
+        <div class="card" data-tab="talimat">
           <h2 class="card-title">Sıra Sıra Talimatlar</h2>
+          <div class="progress progress-m">
+            <div class="progress-bar"><div id="progressFill2" class="progress-fill"></div></div>
+            <span id="progressText2" class="muted">0 / 0 sıra tamamlandı</span>
+          </div>
           <p class="note">Bir sıraya tıklayarak tamamlandı olarak işaretle</p>
           <div id="instructions" class="instructions"></div>
         </div>
@@ -241,6 +263,44 @@
     <p>Turhan Sarımsak tarafından ilmek ilmek örüldü.</p>
     <small class="copy">İlmek İlmek · 2026</small>
   </footer>
+
+  <nav class="tabbar" aria-label="Bölümler">
+    <button type="button" data-go="foto" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5.5-5 4 3.5 3-2.5L21 17"/></svg>
+      Fotoğraf
+    </button>
+    <button type="button" data-go="ayar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><rect x="13" y="5" width="4" height="4"/><rect x="7" y="15" width="4" height="4"/></svg>
+      Ayarlar
+    </button>
+    <button type="button" data-go="sema">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/><rect x="9.3" y="9.3" width="5.3" height="5.3" fill="currentColor"/></svg>
+      Şema
+    </button>
+    <button type="button" data-go="talimat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 4.8M3.5 12l1.2 1.2L7 10.8"/><rect x="3.5" y="16.5" width="3" height="3"/></svg>
+      Talimat
+    </button>
+  </nav>
+
+  <div id="knit" class="knit" role="dialog" aria-modal="true" aria-labelledby="knitTitle" hidden>
+    <div class="knit-top">
+      <div>
+        <span class="knit-kicker">Örme modu</span>
+        <h2 id="knitTitle" class="knit-title"></h2>
+        <span id="knitDir" class="knit-dir"></span>
+      </div>
+      <button type="button" id="knitClose" class="btn">Kapat</button>
+    </div>
+    <div class="knit-progress"><div id="knitFill" class="progress-fill"></div></div>
+    <div id="knitStrip" class="knit-strip"><canvas id="knitCanvas" aria-hidden="true"></canvas></div>
+    <p id="knitSum" class="knit-sum"></p>
+    <ol id="knitRuns" class="knit-runs"></ol>
+    <div class="knit-nav">
+      <button type="button" id="knitPrev" class="btn">Önceki</button>
+      <button type="button" id="knitDone" class="btn btn-primary">Tamamladım, sonraki</button>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

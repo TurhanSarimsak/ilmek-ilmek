@@ -16,7 +16,9 @@
     'progressBar', 'progressFill', 'progressText', 'toast',
     'toolbar', 'undoBtn', 'redoBtn', 'flipH', 'flipV', 'denoise', 'currentSwatch', 'currentName',
     'tracker', 'trackPrev', 'trackNext', 'trackDone', 'trackLabel', 'trackDir', 'trackText',
-    'blankW', 'blankH', 'blankBtn', 'templateGrid', 'newColorInput', 'addColor', 'mergeColor'
+    'blankW', 'blankH', 'blankBtn', 'templateGrid', 'newColorInput', 'addColor', 'mergeColor',
+    'fitBtn', 'zoomInM', 'zoomOutM', 'fitBtnM', 'progressFill2', 'progressText2', 'knitBtn',
+    'knit', 'knitClose', 'knitTitle', 'knitDir', 'knitFill', 'knitStrip', 'knitCanvas', 'knitSum', 'knitRuns', 'knitPrev', 'knitDone'
   ].forEach((id) => { el[id] = $(id); });
 
   const on = (node, ev, fn, opts) => { if (node) node.addEventListener(ev, fn, opts); };
@@ -192,8 +194,12 @@
     warnedEdit: false,
     layout: { m: 0, cell: 14 },
     painting: false,
-    strokeChanged: false
+    strokeChanged: false,
+    needFit: false       // mobilde ilk gösterimde genişliğe sığdır
   };
+
+  const mq = window.matchMedia ? window.matchMedia('screen and (max-width: 768px)') : { matches: false };
+  const isMobile = () => mq.matches;
 
   /* ---------- Renk uzayı ---------- */
   function srgbToLin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
@@ -268,6 +274,7 @@
       if (el.previewImg) { el.previewImg.src = url; el.previewImg.hidden = false; }
       updateHeightOut();
       generate();
+      chartReady();
       toast('Fotoğraf yüklendi, şema hazır');
     };
     img.onerror = () => toast('Bu görsel açılamadı, başka bir dosya dene');
@@ -485,6 +492,7 @@
     if (state.grid && state.edited) pushUndo();
     state.edited = false;
     const { W, H } = gridSize();
+    if (W !== state.W && isMobile()) state.needFit = true;
     const n = W * H;
     const px = adjust(sampleImage(W, H), n);
     const k = isFilet() ? 2 : clamp(Math.round(num(el.colorsInput, 8)), 2, 24);
@@ -520,6 +528,7 @@
     const H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
     loadGrid(W, H, new Uint8Array(W * H), [{ r: 255, g: 255, b: 255 }, { r: 20, g: 20, b: 20 }], 1);
     setTool('pen');
+    chartReady();
     toast(W + ' × ' + H + ' boş şema hazır, kalemle çizmeye başla');
   }
 
@@ -533,6 +542,7 @@
     });
     const pal = chars.map((ch) => ({ r: t.colors[ch][0], g: t.colors[ch][1], b: t.colors[ch][2] }));
     loadGrid(W, H, grid, pal, chars.length > 1 ? 1 : 0);
+    chartReady();
     toast('Desen yüklendi. İstersen kalemle değiştir.');
   }
 
@@ -841,8 +851,9 @@
       });
     }
     const done = state.done.size, pct = total ? Math.round(done / total * 100) : 0;
-    if (el.progressFill) el.progressFill.style.width = pct + '%';
-    if (el.progressText) el.progressText.textContent = done + ' / ' + total + (isC2C() ? ' çapraz' : ' sıra') + ' tamamlandı (%' + pct + ')';
+    const txt = done + ' / ' + total + (isC2C() ? ' çapraz' : ' sıra') + ' tamamlandı (%' + pct + ')';
+    [el.progressFill, el.progressFill2, el.knitFill].forEach((f) => { if (f) f.style.width = pct + '%'; });
+    [el.progressText, el.progressText2].forEach((t) => { if (t) t.textContent = txt; });
   }
 
   /* ---------- Sıra takipçisi ---------- */
@@ -855,18 +866,26 @@
     if (el.trackPrev) { el.trackPrev.textContent = '◀ Önceki ' + word; el.trackPrev.disabled = s <= 0; }
     if (el.trackNext) { el.trackNext.textContent = 'Sonraki ' + word + ' ▶'; el.trackNext.disabled = s >= total - 1; }
     updateProgress();
-    if (scroll && el.instructions) {
-      const li = el.instructions.querySelector('li.row-line[data-i="' + s + '"]');
-      if (li) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
+    if (scroll) scrollListTo(s);
+    renderKnit();
   }
-  function goStep(s) {
+  // Sayfayı asla kaydırma: yalnızca talimat listesi kendi içinde kayıyorsa onu ayarla
+  function scrollListTo(s) {
+    const box = el.instructions;
+    if (!box || !box.offsetParent || box.scrollHeight <= box.clientHeight + 1) return;
+    const li = box.querySelector('li.row-line[data-i="' + s + '"]');
+    if (!li) return;
+    const br = box.getBoundingClientRect(), lr = li.getBoundingClientRect();
+    if (lr.top < br.top) box.scrollTop += lr.top - br.top - 8;
+    else if (lr.bottom > br.bottom) box.scrollTop += lr.bottom - br.bottom + 8;
+  }
+  function goStep(s, scrollList) {
     if (!state.grid) return;
     s = clamp(s, 0, stepCount() - 1);
     if (s === state.cur) return;
     state.cur = s;
     renderChart();
-    updateTracker(true);
+    updateTracker(!!scrollList);
   }
   function finishStep() {
     if (!state.grid) return;
@@ -936,7 +955,6 @@
     });
     document.body.classList.toggle('paint-mode', !!state.tool);
     if (el.chartCanvas) {
-      el.chartCanvas.style.touchAction = state.tool ? 'none' : '';
       el.chartCanvas.style.cursor = CURSORS[state.tool] || 'pointer';
     }
   }
@@ -1208,7 +1226,9 @@
     let d;
     try { d = JSON.parse(localStorage.getItem(STORE_PROJECT) || 'null'); } catch (e) { d = null; }
     if (!d) { toast('Kayıtlı proje bulunamadı'); return; }
-    toast(applyProject(d) ? 'Proje açıldı' : 'Kayıtlı proje bozuk görünüyor');
+    const ok = applyProject(d);
+    if (ok) chartReady();
+    toast(ok ? 'Proje açıldı' : 'Kayıtlı proje bozuk görünüyor');
   }
   function exportJson() {
     if (!state.grid) { toast('Kaydedilecek bir şema yok'); return; }
@@ -1221,7 +1241,9 @@
     r.onload = () => {
       let d = null;
       try { d = JSON.parse(r.result); } catch (e) { /* aşağıda */ }
-      toast(applyProject(d) ? 'Proje dosyadan açıldı' : 'Bu dosya bir İlmek İlmek projesi değil');
+      const ok = applyProject(d);
+      if (ok) chartReady();
+      toast(ok ? 'Proje dosyadan açıldı' : 'Bu dosya bir İlmek İlmek projesi değil');
     };
     r.onerror = () => toast('Dosya okunamadı');
     r.readAsText(file);
@@ -1263,7 +1285,7 @@
     else if (state.grid) { loadDone(); state.cur = firstUndone(); renderAll(); }
   });
   ['symbolsInput', 'gridInput', 'numbersInput'].forEach((k) => on(el[k], 'change', renderChart));
-  on(el.generateBtn, 'click', () => { clearTimeout(debounceTimer); generate(); });
+  on(el.generateBtn, 'click', () => { clearTimeout(debounceTimer); generate(); if (state.img && isMobile()) setTab('sema'); });
 
   const zoom = (f) => {
     state.cell = clamp(Math.round(state.cell * f * 100) / 100, 4, 40);
@@ -1271,6 +1293,10 @@
   };
   on(el.zoomIn, 'click', () => zoom(1.25));
   on(el.zoomOut, 'click', () => zoom(1 / 1.25));
+  on(el.zoomInM, 'click', () => zoom(1.25));
+  on(el.zoomOutM, 'click', () => zoom(1 / 1.25));
+  on(el.fitBtn, 'click', () => fitZoom(false));
+  on(el.fitBtnM, 'click', () => fitZoom(false));
 
   // Araç çubuğu
   document.querySelectorAll('.tool[data-tool]').forEach((b) => on(b, 'click', () => {
@@ -1283,8 +1309,24 @@
   on(el.denoise, 'click', denoise);
 
   // Şema üzerinde tıklama
+  // Tek dokunuş eylemi (kova, damlalık, sıra seçimi). Sayfa kaydırılmaz.
+  function applyTap(p) {
+    if (!p) return;
+    if (state.tool === 'fill') {
+      pushUndo();
+      if (floodFill(p.i)) afterEdit(); else { state.undo.pop(); updateToolbar(); }
+    } else if (state.tool === 'pick') {
+      selectColor(state.grid[p.i]);
+      setTool('pen');
+      toast('Renk alındı: ' + state.palette[state.selected].name);
+    } else {
+      goStep(stepOf(p.x, p.y), false);
+    }
+  }
+
   on(el.chartCanvas, 'pointerdown', (e) => {
     if (!state.grid) return;
+    if (e.pointerType === 'touch') { touchDown(e); return; }
     const p = cellAt(e);
     if (state.tool === 'pen') {
       e.preventDefault();
@@ -1292,23 +1334,272 @@
       state.painting = true; state.strokeChanged = false;
       try { el.chartCanvas.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
       paintAt(e);
-    } else if (!p) {
-      return;
-    } else if (state.tool === 'fill') {
-      e.preventDefault();
-      pushUndo();
-      if (floodFill(p.i)) afterEdit(); else { state.undo.pop(); updateToolbar(); }
-    } else if (state.tool === 'pick') {
-      e.preventDefault();
-      selectColor(state.grid[p.i]);
-      setTool('pen');
-      toast('Renk alındı: ' + state.palette[state.selected].name);
-    } else {
-      goStep(stepOf(p.x, p.y));
+    } else if (p) {
+      if (state.tool) e.preventDefault();
+      applyTap(p);
     }
   });
-  on(el.chartCanvas, 'pointermove', (e) => { if (state.painting) paintAt(e); });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => on(el.chartCanvas, t, finishPaint));
+  on(el.chartCanvas, 'pointermove', (e) => {
+    if (e.pointerType === 'touch') { touchMove(e); return; }
+    if (state.painting) paintAt(e);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => on(el.chartCanvas, t, (e) => {
+    if (e.pointerType === 'touch') touchUp(e); else finishPaint();
+  }));
+
+  /* ---------- Dokunmatik: kaydır, iki parmakla yakınlaştır, dokun ---------- */
+  const touch = { pts: new Map(), mode: null, sx: 0, sy: 0, lx: 0, ly: 0, d0: 1, c0: 14, raf: 0 };
+  const tList = () => [...touch.pts.values()];
+  const tDist = () => { const p = tList(); return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1; };
+  const tMid = () => { const p = tList(); return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }; };
+
+  function panBy(dx, dy, page) {
+    const w = el.chartWrap;
+    const t0 = w.scrollTop;
+    w.scrollLeft += dx; w.scrollTop = t0 + dy;
+    // Şema kutusu sınıra dayandıysa parmak sayfayı kaydırsın
+    const rest = dy - (w.scrollTop - t0);
+    if (page && Math.abs(rest) > 0.5) window.scrollBy(0, rest);
+  }
+  function touchDown(e) {
+    e.preventDefault();
+    touch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touch.pts.size === 1) {
+      touch.sx = touch.lx = e.clientX; touch.sy = touch.ly = e.clientY;
+      touch.mode = 'tap';
+      if (state.tool === 'pen') {
+        pushUndo();
+        state.painting = true; state.strokeChanged = false;
+        touch.mode = 'paint';
+        paintAt(e);
+      }
+    } else if (touch.pts.size === 2) {
+      if (state.painting) {
+        // ikinci parmak geldi: yarım kalan çizgiyi geri al
+        state.painting = false;
+        const snap = state.undo.pop();
+        if (snap && state.strokeChanged) { state.grid = snap.grid; renderChart(); }
+        updateToolbar();
+      }
+      touch.mode = 'pinch'; touch.d0 = tDist(); touch.c0 = state.cell;
+      const m = tMid(); touch.lx = m.x; touch.ly = m.y;
+    }
+  }
+  function touchMove(e) {
+    const p = touch.pts.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (touch.mode === 'paint') { if (state.painting) paintAt(e); return; }
+    if (touch.mode === 'pinch') { if (!touch.raf) touch.raf = requestAnimationFrame(doPinch); return; }
+    if (touch.mode === 'tap' && Math.hypot(e.clientX - touch.sx, e.clientY - touch.sy) > 8) touch.mode = 'pan';
+    if (touch.mode === 'pan') {
+      panBy(touch.lx - e.clientX, touch.ly - e.clientY, true);
+      touch.lx = e.clientX; touch.ly = e.clientY;
+    }
+  }
+  function doPinch() {
+    touch.raf = 0;
+    if (touch.mode !== 'pinch' || touch.pts.size < 2) return;
+    const m = tMid(), w = el.chartWrap, cv = el.chartCanvas;
+    panBy(touch.lx - m.x, touch.ly - m.y, false);
+    touch.lx = m.x; touch.ly = m.y;
+    const cell = clamp(Math.round(touch.c0 * tDist() / touch.d0 * 4) / 4, 4, 40);
+    if (cell === state.cell) return;
+    const r = cv.getBoundingClientRect();
+    const fx = (m.x - r.left) / r.width, fy = (m.y - r.top) / r.height;
+    state.cell = cell;
+    renderChart();
+    const r2 = cv.getBoundingClientRect();
+    w.scrollLeft += r2.left + fx * r2.width - m.x;
+    w.scrollTop += r2.top + fy * r2.height - m.y;
+  }
+  function touchUp(e) {
+    if (!touch.pts.has(e.pointerId)) return;
+    touch.pts.delete(e.pointerId);
+    if (touch.mode === 'tap' && e.type === 'pointerup' && !touch.pts.size) applyTap(cellAt(e));
+    if (touch.mode === 'paint') finishPaint();
+    if (touch.mode === 'pinch' && touch.pts.size === 1) {
+      const p = tList()[0];
+      touch.mode = 'pan'; touch.lx = p.x; touch.ly = p.y;
+    }
+    if (!touch.pts.size) touch.mode = null;
+  }
+
+  /* ---------- Sığdır ---------- */
+  function fitZoom(toBottom) {
+    const w = el.chartWrap;
+    if (!state.grid || !w) return;
+    const cs = getComputedStyle(w), numbers = checked(el.numbersInput, true);
+    // İki tur: kaydırma çubuğu kaybolursa genişlik değişir
+    for (let pass = 0; pass < 2; pass++) {
+      const cw = w.clientWidth;
+      const avail = cw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+      if (avail <= 0) return;
+      let cell = 40;
+      while (cell > 4 && chartGeometry(cell, numbers).w > avail) cell -= 0.5;
+      state.cell = cell;
+      renderChart();
+      if (w.clientWidth === cw) break;
+    }
+    w.scrollLeft = 0;
+    // 1. sıra en altta: örmeye alttan başlanır
+    if (toBottom) w.scrollTop = w.scrollHeight;
+  }
+
+  /* ---------- Mobil sekmeler ---------- */
+  const TABS = ['foto', 'ayar', 'sema', 'talimat'];
+  function setTab(t) {
+    if (TABS.indexOf(t) < 0) return;
+    document.body.dataset.tab = t;
+    document.querySelectorAll('.tabbar [data-go]').forEach((b) => {
+      const a = b.dataset.go === t;
+      b.classList.toggle('active', a);
+      if (a) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (!isMobile()) return;
+    window.scrollTo(0, 0);
+    if (t === 'sema' && state.needFit && state.grid) { state.needFit = false; fitZoom(true); }
+  }
+  // Yeni şema geldiğinde (fotoğraf, boş şema, desen, proje)
+  function chartReady() {
+    if (!isMobile()) return;
+    state.needFit = true;
+    setTab('sema');
+  }
+  document.querySelectorAll('[data-go]').forEach((b) => on(b, 'click', () => setTab(b.dataset.go)));
+
+  /* ---------- Örme modu ---------- */
+  let wakeLock = null;
+  const knitIsOpen = () => !!(el.knit && !el.knit.hidden);
+  async function requestWake() {
+    try {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+  function releaseWake() {
+    if (!wakeLock) return;
+    try { wakeLock.release().catch(() => {}); } catch (e) { /* yok say */ }
+    wakeLock = null;
+  }
+  function openKnit() {
+    if (!state.grid || !el.knit) { toast('Önce bir şema oluştur'); return; }
+    if (state.tool) setTool(null);
+    el.knit.hidden = false;
+    document.body.classList.add('knit-open');
+    renderKnit();
+    requestWake();
+    try { history.pushState({ knit: 1 }, ''); } catch (e) { /* yok say */ }
+    if (el.knitDone) el.knitDone.focus({ preventScroll: true });
+  }
+  function closeKnit(fromHistory) {
+    if (!knitIsOpen()) return;
+    el.knit.hidden = true;
+    document.body.classList.remove('knit-open');
+    releaseWake();
+    if (!fromHistory && history.state && history.state.knit) history.back();
+    if (el.knitBtn) el.knitBtn.focus({ preventScroll: true });
+  }
+  function dirArrow(s) {
+    const d = stepDir(s);
+    return { 'sağdan sola': '← sağdan sola', 'soldan sağa': 'soldan sağa →', 'aşağıdan yukarı': '↑ aşağıdan yukarı', 'yukarıdan aşağı': '↓ yukarıdan aşağı' }[d] || d;
+  }
+  function renderKnit() {
+    if (!knitIsOpen() || !state.grid) return;
+    const s = state.cur, total = stepCount(), c2c = isC2C();
+    el.knitTitle.innerHTML = (s + 1) + '<small>. ' + (c2c ? 'çapraz' : 'sıra') + ' / ' + total + '</small>';
+    el.knitDir.textContent = dirArrow(s) + (state.done.has(s) ? ' · bitti' : '');
+    el.knitDir.classList.toggle('is-done', state.done.has(s));
+    const cells = stepCells(s);
+    let items;
+    if (isFilet()) {
+      items = filetRuns(cells).map((r) => ({ n: r.n, sym: r.full ? 'dolu' : 'boş', name: r.full ? 'Dolu kare' : 'Boş kare', fill: r.full ? '#2b2420' : '#ffffff', ink: r.full ? '#fff' : '#2b2420' }));
+    } else {
+      items = runs(cells).map((r) => {
+        const c = state.palette[r.c];
+        return { n: r.n, sym: c.sym, name: c.name, fill: c.hex, ink: lum(c) > 140 ? '#2b2420' : '#ffffff' };
+      });
+    }
+    let pos = 0;
+    el.knitRuns.innerHTML = items.map((it) => {
+      const from = pos + 1; pos += it.n;
+      return '<li class="knit-run"><span class="kr-chip" style="background:' + it.fill + ';color:' + it.ink + '"><b>' + it.n + '</b><span>×</span><em>' + esc(it.sym) + '</em></span>' +
+        '<span class="kr-meta"><strong>' + esc(it.name) + '</strong><small>' + (from === pos ? from + '. ilmek' : from + '–' + pos + '. ilmek') + '</small></span></li>';
+    }).join('');
+    el.knitRuns.scrollTop = 0;
+    if (el.knitSum) el.knitSum.textContent = 'Bu ' + (c2c ? 'çaprazda' : 'sırada') + ' ' + pos + ' ilmek · ' + (items.length - 1) + ' renk değişimi';
+    if (el.knitPrev) el.knitPrev.disabled = s <= 0;
+    if (el.knitDone) el.knitDone.textContent = s >= total - 1 ? 'Tamamladım, bitir' : 'Tamamladım, sonraki';
+    drawKnitStrip();
+  }
+  // Mevcut sıranın çevresindeki küçük şema şeridi
+  function drawKnitStrip() {
+    const cv = el.knitCanvas, box = el.knitStrip;
+    if (!cv || !box) return;
+    const avail = box.clientWidth - 14;
+    if (avail <= 0) return;
+    const { W, H, grid } = state, c2c = isC2C(), empty = emptyIdx();
+    let cell, y0, rows;
+    if (c2c) {
+      cell = Math.max(1, Math.min(avail / W, 150 / H, 24));
+      y0 = 0; rows = H;
+    } else {
+      cell = Math.max(2, Math.min(avail / W, 24));
+      rows = Math.min(5, H);
+      y0 = clamp(H - 1 - state.cur - 2, 0, H - rows);
+    }
+    const cw = W * cell, ch = rows * cell, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cc = Math.ceil(cell);
+    for (let r = 0; r < rows; r++) {
+      const y = y0 + r;
+      for (let x = 0; x < W; x++) {
+        ctx.fillStyle = cellFill(grid[y * W + x], empty);
+        ctx.fillRect(x * cell, r * cell, cc, cc);
+        if (state.done.has(stepOf(x, y))) { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(x * cell, r * cell, cc, cc); }
+      }
+    }
+    if (cell >= 6) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let x = 0; x <= W; x++) { ctx.moveTo(Math.round(x * cell) + 0.5, 0); ctx.lineTo(Math.round(x * cell) + 0.5, ch); }
+      for (let r = 0; r <= rows; r++) { ctx.moveTo(0, Math.round(r * cell) + 0.5); ctx.lineTo(cw, Math.round(r * cell) + 0.5); }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = HIGHLIGHT; ctx.lineWidth = 2.5;
+    if (c2c) {
+      stepCells(state.cur).forEach(([x, y]) => ctx.strokeRect(x * cell + 1, y * cell + 1, Math.max(1, cell - 2), Math.max(1, cell - 2)));
+    } else {
+      const r = H - 1 - state.cur - y0;
+      ctx.strokeRect(1.25, r * cell + 1.25, cw - 2.5, cell - 2.5);
+    }
+  }
+  on(el.knitBtn, 'click', openKnit);
+  on(el.knitClose, 'click', () => closeKnit(false));
+  on(el.knitPrev, 'click', () => goStep(state.cur - 1));
+  on(el.knitDone, 'click', finishStep);
+  on(window, 'popstate', () => closeKnit(true));
+  on(document, 'visibilitychange', () => { if (knitIsOpen() && document.visibilityState === 'visible') requestWake(); });
+  on(window, 'resize', () => { if (knitIsOpen()) drawKnitStrip(); });
+  // Sağa / sola kaydırarak sıra değiştir
+  (function () {
+    let sx = 0, sy = 0, active = false;
+    on(el.knit, 'touchstart', (e) => {
+      if (e.touches.length !== 1) { active = false; return; }
+      active = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    }, { passive: true });
+    on(el.knit, 'touchend', (e) => {
+      if (!active) return;
+      active = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      goStep(state.cur + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  })();
 
   // Lejant
   on(el.legend, 'click', (e) => {
@@ -1337,8 +1628,8 @@
   });
 
   // Takipçi
-  on(el.trackPrev, 'click', () => goStep(state.cur - 1));
-  on(el.trackNext, 'click', () => goStep(state.cur + 1));
+  on(el.trackPrev, 'click', () => goStep(state.cur - 1, true));
+  on(el.trackNext, 'click', () => goStep(state.cur + 1, true));
   on(el.trackDone, 'click', finishStep);
 
   // Boş şema ve desenler
@@ -1364,6 +1655,12 @@
 
   // Klavye
   on(document, 'keydown', (e) => {
+    if (knitIsOpen()) {
+      if (e.key === 'Escape') { e.preventDefault(); closeKnit(false); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1); }
+      return;
+    }
     if (e.key === 'Escape' && state.mergeFrom !== null) { cancelMerge(); return; }
     if (isField(e.target) || !state.grid) return;
     const k = e.key.toLowerCase();
@@ -1373,8 +1670,8 @@
       return;
     }
     if (e.altKey) return;
-    if (e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1, true); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1, true); }
     else if (k === 'b') setTool(state.tool === 'pen' ? null : 'pen');
     else if (k === 'g') setTool(state.tool === 'fill' ? null : 'fill');
     else if (k === 'i') setTool(state.tool === 'pick' ? null : 'pick');
