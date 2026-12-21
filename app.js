@@ -525,9 +525,12 @@
   }
 
   /* ---------- Şema çizimi ---------- */
+  // Ekran pikseline oturan hücre boyu: kenarlar iki piksel arasına düşüp bulanıklaşmasın
+  function screenDpr() { return window.devicePixelRatio || 1; }
+  function snapCell(c, dpr) { dpr = dpr || screenDpr(); return Math.max(1, Math.round(c * dpr)) / dpr; }
   function chartGeometry(cell, numbers) {
     const font = clamp(Math.round(cell * 0.55), 8, 13);
-    const m = numbers ? Math.max(22, Math.ceil(font * 2.4)) : 0;
+    const d = screenDpr(), m = numbers ? Math.ceil(Math.max(22, Math.ceil(font * 2.4)) * d) / d : 0;
     return { font, m, w: state.W * cell + m * 2, h: state.H * cell + m };
   }
 
@@ -559,19 +562,18 @@
       }
     }
     if (opt.grid || filet) {
+      // Çizgiler dolu dikdörtgen olarak, tam piksel genişliğinde çizilir (keskin görünür)
+      const px = 1 / (opt.dpr || 1), gw = W * cell, gh = H * cell;
       if (cell >= 5) {
-        ctx.lineWidth = 1; ctx.strokeStyle = filet ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.18)';
-        ctx.beginPath();
-        for (let x = 0; x <= W; x++) { ctx.moveTo(x0 + x * cell + 0.5, y0); ctx.lineTo(x0 + x * cell + 0.5, y0 + H * cell); }
-        for (let y = 0; y <= H; y++) { ctx.moveTo(x0, y0 + y * cell + 0.5); ctx.lineTo(x0 + W * cell, y0 + y * cell + 0.5); }
-        ctx.stroke();
+        ctx.fillStyle = filet ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.2)';
+        for (let x = 0; x <= W; x++) ctx.fillRect(x0 + x * cell, y0, px, gh);
+        for (let y = 0; y <= H; y++) ctx.fillRect(x0, y0 + y * cell, gw, px);
       }
       // Her 10. çizgi (sağ-alt köşeden sayılır)
-      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      ctx.beginPath();
-      for (let x = 0; x <= W; x++) if ((W - x) % 10 === 0 || x === 0) { ctx.moveTo(x0 + x * cell, y0); ctx.lineTo(x0 + x * cell, y0 + H * cell); }
-      for (let y = 0; y <= H; y++) if ((H - y) % 10 === 0 || y === 0) { ctx.moveTo(x0, y0 + y * cell); ctx.lineTo(x0 + W * cell, y0 + y * cell); }
-      ctx.stroke();
+      const bw = Math.max(2 * px, Math.round(1.5 / px) * px);
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      for (let x = 0; x <= W; x++) if ((W - x) % 10 === 0 || x === 0 || x === W) ctx.fillRect(x0 + x * cell - (x === W ? bw - px : 0), y0, bw, gh);
+      for (let y = 0; y <= H; y++) if ((H - y) % 10 === 0 || y === 0 || y === H) ctx.fillRect(x0, y0 + y * cell - (y === H ? bw - px : 0), gw, bw);
     }
     // Takip edilen sıra
     if (opt.overlay && state.cur >= 0 && state.cur < stepCount()) {
@@ -605,17 +607,18 @@
   function renderChart() {
     const cv = el.chartCanvas;
     if (!cv || !state.grid) return;
-    const cell = state.cell, numbers = checked(el.numbersInput, true);
+    const numbers = checked(el.numbersInput, true);
+    let dpr = screenDpr();
+    const g0 = chartGeometry(state.cell, numbers);
+    dpr = Math.max(0.25, Math.min(dpr, 16000 / g0.w, 16000 / g0.h, Math.sqrt(1.2e8 / (g0.w * g0.h))));
+    const cell = state.cell = snapCell(state.cell, dpr);
     const g = chartGeometry(cell, numbers);
-    let dpr = window.devicePixelRatio || 1;
-    dpr = Math.min(dpr, 16000 / g.w, 16000 / g.h, Math.sqrt(1.2e8 / (g.w * g.h)));
-    dpr = Math.max(dpr, 0.25);
     cv.width = Math.round(g.w * dpr); cv.height = Math.round(g.h * dpr);
     cv.style.width = g.w + 'px'; cv.style.height = g.h + 'px';
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, g.w, g.h);
-    drawChart(ctx, 0, 0, cell, { numbers, symbols: checked(el.symbolsInput, true), grid: checked(el.gridInput, true), overlay: true });
+    drawChart(ctx, 0, 0, cell, { numbers, symbols: checked(el.symbolsInput, true), grid: checked(el.gridInput, true), overlay: true, dpr });
     state.layout = { m: g.m, cell };
   }
 
@@ -1213,7 +1216,7 @@
 
   /* ---------- Sığdır ---------- */
   // Şemayı çalışma alanına (genişlik ve yükseklik) sığdır
-  function fitZoom() {
+  function fitZoom(minCell) {
     const w = el.chartWrap;
     if (!state.grid || !w || !w.clientWidth) return;
     const cs = getComputedStyle(w), numbers = checked(el.numbersInput, true);
@@ -1224,8 +1227,9 @@
     while (cell > 4) {
       const g = chartGeometry(cell, numbers);
       if (g.w <= aw && g.h <= ah) break;
-      cell -= 0.5;
+      cell -= 1 / screenDpr();
     }
+    if (minCell) cell = Math.max(cell, minCell);
     // Telefonda çok küçük kalmasın: genişliğe göre sığdır, dikeyde kaydırılabilir
     if (isMobile() && cell < 8) {
       let c2 = 40;
@@ -1356,7 +1360,7 @@
     window.scrollTo(0, 0);
     if (fresh) { state.undo = []; state.redo = []; }
     renderAll();
-    if (fresh) requestAnimationFrame(() => fitZoom());
+    if (fresh) requestAnimationFrame(() => fitZoom(isMobile() ? 0 : 14));
   }
   function leaveEditor(silent) {
     if (knitIsOpen()) closeKnit(false);
