@@ -739,7 +739,7 @@
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, g.w, g.h);
-    drawChart(ctx, 0, 0, cell, { numbers, symbols: checked(el.symbolsInput, true), grid: checked(el.gridInput, true), overlay: true, dpr });
+    drawChart(ctx, 0, 0, cell, { numbers, symbols: checked(el.symbolsInput, false), grid: checked(el.gridInput, true), overlay: true, dpr });
     state.layout = { m: g.m, cell };
   }
 
@@ -972,7 +972,7 @@
     ctx.fillText(chartName(), pad, 42);
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#666';
     ctx.fillText(subtitle(), pad, 62);
-    drawChart(ctx, Math.round((width - g.w) / 2), titleH, cell, { numbers: true, symbols: true, grid: true, overlay: false });
+    drawChart(ctx, Math.round((width - g.w) / 2), titleH, cell, { numbers: true, symbols: checked(el.symbolsInput, false), grid: true, overlay: false });
     let ly = titleH + g.h + 30;
     ctx.font = 'bold 16px system-ui, sans-serif'; ctx.fillStyle = '#222'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('Renkler', pad, ly); ly += 24;
@@ -1036,7 +1036,7 @@
       }
     }
     out.push('</g>');
-    if (!filet) {
+    if (!filet && checked(el.symbolsInput, false)) {
       out.push('<g font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="central">');
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const c = palette[grid[y * W + x]];
@@ -1083,7 +1083,7 @@
   }
 
   /* ---------- Proje kaydet / yükle ---------- */
-  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput', 'stitchType'];
+  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'gridInput', 'numbersInput', 'stitchType'];
   function projectData() {
     const settings = {};
     SETTINGS.forEach((k) => { const n = el[k]; if (n) settings[k] = n.type === 'checkbox' ? n.checked : n.value; });
