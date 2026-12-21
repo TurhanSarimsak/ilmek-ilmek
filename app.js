@@ -11,18 +11,18 @@
 ['dropZone', 'fileInput', 'previewImg', 'photoPicked', 'widthInput', 'heightInput', 'lockRatio', 'fitMode', 'fitWrap', 'sizeNote', 'colorsInput', 'colorsOut',
     'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput',
     'stitchType', 'generateBtn', 'zoomIn', 'zoomOut', 'fitBtn', 'downloadPng', 'downloadSvg', 'printBtn',
-    'saveProject', 'exportJson', 'importFile', 'resetProgress', 'exportBtn', 'exportMenu',
+    'saveProject', 'exportJson', 'importFile', 'exportBtn', 'exportMenu',
     'chartWrap', 'chartCanvas', 'stats', 'legend', 'instructions',
-    'progressFill', 'progressText', 'toast', 'undoBtn', 'redoBtn', 'currentSwatch', 'currentName',
-    'tracker', 'trackPrev', 'trackNext', 'trackDone', 'trackLabel', 'trackDir', 'trackText', 'knitBtn',
+    'toast', 'undoBtn', 'redoBtn', 'currentSwatch', 'currentName',
+    'trackToggle', 'trackSetBtn', 'trackBright', 'trackBar', 'trackUp', 'trackDown', 'trackKind', 'trackNum', 'trackSub', 'trackBarSet',
+    'trackPanel', 'trackDlg', 'trPos', 'trExample', 'fsExit',
     'blankW', 'blankH', 'blankBtn', 'blankNote',
     'startView', 'editorView', 'sideNav', 'navToggle', 'topTitle', 'topUpload', 'crumbCurrent', 'projectsList',
     'tileSaved', 'tileSavedDesc', 'tileCurrent', 'settingsForm', 'settingsSlotWizard', 'settingsSlotEditor',
     'wizPreview', 'wizStats', 'colorMode', 'colorsField', 'backBtn', 'chartTitle', 'toggleRight', 'backdrop', 'settingsBtn', 'settingsDrawer', 'settingsClose',
     'stripColors', 'stripAdd', 'stripPalette', 'paletteDlg', 'palAdd', 'palMoreBtn', 'palMoreMenu', 'palBody',
     'editDlg', 'editTitle', 'edClose', 'edSwatch', 'edPrevName', 'edPrevMeta', 'edAbbr', 'edName', 'presetGrid', 'svBox', 'svDot',
-    'hueBar', 'hueDot', 'edHex', 'symGrid', 'edSym', 'edMerge', 'edDelete', 'edCancel', 'edApply',
-    'knit', 'knitClose', 'knitTitle', 'knitDir', 'knitFill', 'knitStrip', 'knitCanvas', 'knitSum', 'knitRuns', 'knitPrev', 'knitDone'
+    'hueBar', 'hueDot', 'edHex', 'symGrid', 'edSym', 'edMerge', 'edDelete', 'edCancel', 'edApply'
   ].forEach((id) => { el[id] = $(id); });
   const on = (node, ev, fn, opts) => { if (node) node.addEventListener(ev, fn, opts); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -58,12 +58,17 @@
   const SIZE_CM = { sc: [0.6, 0.55], hdc: [0.6, 0.75], c2c: [1.3, 1.3], tss: [0.6, 0.5], filet: [1.2, 1.2] };
   const STITCH_NAMES = { sc: 'Sık iğne', hdc: 'Yarım çubuk', c2c: 'Köşeden köşeye (C2C)', tss: 'Tunus işi', filet: 'Filet' };
   const SYMBOLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const STORE_DONE = 'ilmek-ilmek-ilerleme';
+  const STORE_TRACK = 'ilmek-ilmek-takip';
   const STORE_PROJECT = 'ilmek-ilmek-proje';
   const UNDO_LIMIT = 50;
   const MAX_COLORS = 250;
   const HIGHLIGHT = '#D6336C';
-  const SHOW_TRACKER = false; // sıra takibi kapalı: şemada vurgu, tamamlandı işareti yok
+  // Sıra takibi varsayılanları (Stitch Fiddle "Progress tracker" gibi)
+  const TR_DEFAULT = {
+    on: false, mode: 'row', frame: 'black', dim: 'done', dark: 0.55, panel: 'none',
+    keep: true, autoNext: true, click: 'set', vdir: 'up', hdir: 'alt-rtl'
+  };
+  const TR_DARK_STEPS = [0.3, 0.45, 0.6, 0.75];
 
   const COLOR_NAMES = [
     ['Beyaz', 255, 255, 255], ['Siyah', 20, 20, 20], ['Kırmızı', 210, 30, 40], ['Bordo', 120, 20, 35],
@@ -84,8 +89,9 @@
     palette: [],         // {r,g,b,hex,abbr,name,sym,count}: abbr talimatta, sym şemada, name lejantta
     W: 0, H: 0,
     cell: 14,
-    done: new Set(),
-    cur: 0,              // takip edilen sıra / çapraz
+    cur: 0,              // takip edilen sıra / çapraz (0 tabanlı, örme sırasına göre)
+    st: 0,               // sıra içindeki ilmek (örme yönünde 0 tabanlı)
+    tr: Object.assign({}, TR_DEFAULT),
     selected: 0,
     tool: null,          // 'pen' | 'fill' | 'pick' | null
     undo: [], redo: [],
@@ -99,6 +105,10 @@
 
   const mq = window.matchMedia ? window.matchMedia('screen and (max-width: 768px)') : { matches: false };
   const isMobile = () => mq.matches;
+  // Tablet ve telefon: Talimat paneli üstte açılan çekmece olur
+  const mqCompact = window.matchMedia ? window.matchMedia('screen and (max-width: 1180px)') : { matches: false };
+  const isCompact = () => mqCompact.matches;
+  const coarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
   /* ---------- Renk uzayı ---------- */
   function srgbToLin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
@@ -446,7 +456,7 @@
     state.selected = clamp(s.sel != null ? s.sel : state.selected, 0, state.palette.length - 1);
     state.cur = clamp(state.cur, 0, stepCount() - 1);
     state.edited = true;
-    saveDone(); showChart(); renderAll();
+    showChart(); renderAll();
   }
   function undo() {
     if (!state.undo.length) { toast('Geri alınacak bir şey yok'); return; }
@@ -461,7 +471,6 @@
   function afterEdit() {
     state.edited = true;
     recount();
-    saveDone();
     renderAll();
   }
 
@@ -516,8 +525,7 @@
     state.grid = grid; state.W = W; state.H = H;
     recount();
     state.selected = 0;
-    loadDone();
-    state.cur = firstUndone();
+    loadTr();
     showChart();
     renderAll();
     drawPreview();
@@ -533,8 +541,7 @@
     setPalette(pal); recount();
     state.selected = clamp(selected || 0, 0, state.palette.length - 1);
     state.edited = false;
-    loadDone();
-    state.cur = firstUndone();
+    loadTr();
     updateHeightOut();
     showChart(); renderAll();
   }
@@ -544,6 +551,7 @@
     const H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
     loadGrid(W, H, new Uint8Array(W * H), [{ r: 255, g: 255, b: 255 }, { r: 0, g: 0, b: 0 }], 1);
     if (el.chartTitle) el.chartTitle.value = 'Adsız şema';
+    trApplyData(null);
     enterEditor(true);
     setTool('pen');
     toast(W + ' × ' + H + ' boş şema hazır, kalemle çizmeye başla');
@@ -565,18 +573,19 @@
     renderLegend();
     renderInstructions();
     updateToolbar();
-    updateTracker(false);
+    updateTrackUI();
   }
 
   /* ---------- Adımlar (sıra / çapraz) ---------- */
   function isC2C() { return stitch() === 'c2c'; }
   function stepCount() { return state.grid ? (isC2C() ? state.W + state.H - 1 : state.H) : 0; }
   // Hücrenin ait olduğu adım (0 tabanlı)
-  function stepOf(x, y) { return isC2C() ? (state.W - 1 - x) + (state.H - 1 - y) : state.H - 1 - y; }
-  function firstUndone() {
-    const total = stepCount();
-    for (let s = 0; s < total; s++) if (!state.done.has(s)) return s;
-    return Math.max(0, total - 1);
+  function stepOf(x, y) { return isC2C() ? (state.W - 1 - x) + (state.H - 1 - y) : (state.tr.vdir === 'down' ? y : state.H - 1 - y); }
+  // Sıranın şemadaki satırı ve iş yönü (Yön ayarına göre)
+  function rowY(s) { return state.tr.vdir === 'down' ? s : state.H - 1 - s; }
+  function rowRtl(s) {
+    const h = state.tr.hdir;
+    return h === 'rtl' ? true : h === 'ltr' ? false : h === 'alt-ltr' ? s % 2 === 1 : s % 2 === 0;
   }
 
   function stepCells(s) {
@@ -587,8 +596,8 @@
       if (s % 2 === 0) for (let u = uMin; u <= uMax; u++) cells.push([W - 1 - u, H - 1 - (s - u)]);
       else for (let u = uMax; u >= uMin; u--) cells.push([W - 1 - u, H - 1 - (s - u)]);
     } else {
-      const y = H - 1 - s;
-      if (s % 2 === 0) for (let x = W - 1; x >= 0; x--) cells.push([x, y]);
+      const y = rowY(s);
+      if (rowRtl(s)) for (let x = W - 1; x >= 0; x--) cells.push([x, y]);
       else for (let x = 0; x < W; x++) cells.push([x, y]);
     }
     return cells;
@@ -615,34 +624,40 @@
   }
   function stepDir(s) {
     if (isC2C()) return s % 2 ? 'aşağıdan yukarı' : 'yukarıdan aşağı';
-    return s % 2 ? 'soldan sağa' : 'sağdan sola';
+    return rowRtl(s) ? 'sağdan sola' : 'soldan sağa';
   }
-  function stepText(s, html) {
+  function stepText(s, html, names) {
     if (isFilet()) return filetRuns(stepCells(s)).map((r) => r.n + (r.full ? ' dolu' : ' boş')).join(', ');
     return runs(stepCells(s)).map((r) => {
-      const c = state.palette[r.c];
+      const c = state.palette[r.c], label = names ? c.name : c.abbr;
       const dot = html ? '<span class="dot" style="background:' + c.hex + '"></span>' : '';
-      return dot + r.n + ' ' + (html ? esc(c.abbr) : c.abbr);
+      return dot + r.n + ' ' + (html ? esc(label) : label);
     }).join(', ');
   }
 
-  /* ---------- İlerleme ---------- */
-  function signature() {
-    let h = 2166136261;
-    const g = state.grid;
-    for (let i = 0; i < g.length; i++) { h ^= g[i]; h = Math.imul(h, 16777619); }
-    return state.W + 'x' + state.H + ':' + stitch() + ':' + (h >>> 0).toString(36);
+  /* ---------- Sıra takibi: kayıt ---------- */
+  function trKey() { return state.W + 'x' + state.H + ':' + chartName(); }
+  function trData() { return { tr: Object.assign({}, state.tr), cur: state.cur, st: state.st }; }
+  function trApplyData(d) {
+    state.tr = Object.assign({}, TR_DEFAULT, (d && d.tr) || {});
+    state.cur = clamp((d && d.cur) | 0, 0, Math.max(0, stepCount() - 1));
+    state.st = clamp((d && d.st) | 0, 0, Math.max(0, stepCells(state.cur).length - 1));
   }
-  function loadDone() {
-    state.done = new Set();
-    try {
-      const d = JSON.parse(localStorage.getItem(STORE_DONE) || 'null');
-      if (d && d.sig === signature()) state.done = new Set(d.done);
-    } catch (e) { /* yok say */ }
+  function loadTr() {
+    let all = null;
+    try { all = JSON.parse(localStorage.getItem(STORE_TRACK) || 'null'); } catch (e) { all = null; }
+    trApplyData(all && all[trKey()]);
   }
-  function saveDone() {
+  function saveTr() {
     if (!state.grid) return;
-    try { localStorage.setItem(STORE_DONE, JSON.stringify({ sig: signature(), done: [...state.done] })); } catch (e) { /* yok say */ }
+    try {
+      const all = JSON.parse(localStorage.getItem(STORE_TRACK) || '{}') || {};
+      delete all[trKey()];
+      all[trKey()] = trData();
+      const keys = Object.keys(all);
+      while (keys.length > 30) delete all[keys.shift()];
+      localStorage.setItem(STORE_TRACK, JSON.stringify(all));
+    } catch (e) { /* yok say */ }
   }
 
   /* ---------- Şema çizimi ---------- */
@@ -660,23 +675,18 @@
     const { font, m } = chartGeometry(cell, opt.numbers);
     const x0 = ox + m, y0 = oy;
     const filet = isFilet(), empty = emptyIdx();
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
+    // opt.region: yalnızca bu hücre aralığı çizilir (boyarken yerel yenileme)
+    const R = opt.region || { x0: 0, y0: 0, x1: W, y1: H };
+    for (let y = R.y0; y < R.y1; y++) {
+      for (let x = R.x0; x < R.x1; x++) {
         ctx.fillStyle = cellFill(grid[y * W + x], empty);
         ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
-      }
-    }
-    // Tamamlanan adımlar: beyaz örtü
-    if (SHOW_TRACKER && opt.overlay && state.done.size) {
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        if (state.done.has(stepOf(x, y))) ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
       }
     }
     if (opt.symbols && !filet && cell >= 10) {
       ctx.font = '600 ' + Math.round(cell * 0.6) + 'px system-ui, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      for (let y = R.y0; y < R.y1; y++) for (let x = R.x0; x < R.x1; x++) {
         const c = palette[grid[y * W + x]];
         ctx.fillStyle = lum(c) > 140 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.9)';
         ctx.fillText(c.sym, x0 + x * cell + cell / 2, y0 + y * cell + cell / 2 + 0.5);
@@ -696,17 +706,9 @@
       for (let x = 0; x <= W; x++) if ((W - x) % 10 === 0 || x === 0 || x === W) ctx.fillRect(x0 + x * cell - (x === W ? bw - px : 0), y0, bw, gh);
       for (let y = 0; y <= H; y++) if ((H - y) % 10 === 0 || y === 0 || y === H) ctx.fillRect(x0, y0 + y * cell - (y === H ? bw - px : 0), gw, bw);
     }
-    // Takip edilen sıra
-    if (SHOW_TRACKER && opt.overlay && state.cur >= 0 && state.cur < stepCount()) {
-      ctx.lineWidth = 2.5; ctx.strokeStyle = HIGHLIGHT;
-      if (isC2C()) {
-        stepCells(state.cur).forEach(([x, y]) => ctx.strokeRect(x0 + x * cell + 1, y0 + y * cell + 1, cell - 2, cell - 2));
-      } else {
-        const y = H - 1 - state.cur;
-        ctx.strokeRect(x0 - 1, y0 + y * cell - 1, W * cell + 2, cell + 2);
-      }
-    }
-    if (opt.numbers) {
+    // Sıra takibi: karartma ve çerçeve
+    if (opt.overlay && state.tr.on && stepCount()) drawTrack(ctx, x0, y0, cell, R);
+    if (opt.numbers && !opt.region) {
       ctx.font = font + 'px system-ui, sans-serif';
       ctx.fillStyle = '#555'; ctx.textBaseline = 'middle';
       const step = cell >= font + 4 ? 1 : cell * 5 >= font + 4 ? 5 : 10;
@@ -725,6 +727,59 @@
     }
   }
 
+  function dimStep(s) {
+    const d = state.tr.dim, c = state.cur;
+    return d === 'all' ? s !== c : d === 'done' ? s < c : d === 'todo' ? s > c : false;
+  }
+  // Mevcut ilmek / ilmek grubu: sıra içindeki [başlangıç, bitiş)
+  function trSpan() {
+    const tr = state.tr;
+    if (tr.mode === 'stitch') return [state.st, state.st + 1];
+    if (tr.mode === 'group') return trGroup(state.cur, state.st);
+    return null;
+  }
+  function drawTrack(ctx, x0, y0, cell, R) {
+    const { W, H } = state, tr = state.tr, c2c = isC2C(), cur = state.cur;
+    if (tr.dim !== 'none') {
+      ctx.fillStyle = 'rgba(0,0,0,' + tr.dark + ')';
+      if (c2c) {
+        for (let y = R.y0; y < R.y1; y++) for (let x = R.x0; x < R.x1; x++) if (dimStep(stepOf(x, y))) ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
+      } else {
+        for (let s = 0; s < H; s++) if (dimStep(s)) ctx.fillRect(x0, y0 + rowY(s) * cell, W * cell, cell);
+      }
+    }
+    const cells = stepCells(cur);
+    const strokeCells = (list, lw) => {
+      if (!list.length) return;
+      if (!c2c) {
+        let a = Infinity, b = -Infinity;
+        list.forEach(([x]) => { a = Math.min(a, x); b = Math.max(b, x); });
+        const y = list[0][1];
+        ctx.strokeRect(x0 + a * cell + lw / 2, y0 + y * cell + lw / 2, (b - a + 1) * cell - lw, cell - lw);
+      } else list.forEach(([x, y]) => ctx.strokeRect(x0 + x * cell + lw / 2, y0 + y * cell + lw / 2, cell - lw, cell - lw));
+    };
+    ctx.save();
+    if (tr.frame !== 'none') {
+      const lw = clamp(Math.round(cell / 6), 2, 4);
+      ctx.lineWidth = lw;
+      if (tr.frame === 'dashed') {
+        ctx.strokeStyle = '#fff'; strokeCells(cells, lw);
+        ctx.setLineDash([lw * 2.5, lw * 2]); ctx.strokeStyle = '#000'; strokeCells(cells, lw);
+        ctx.setLineDash([]);
+      } else {
+        ctx.strokeStyle = tr.frame === 'white' ? '#fff' : '#000';
+        strokeCells(cells, lw);
+      }
+    }
+    const span = trSpan();
+    if (span) {
+      const lw = clamp(Math.round(cell / 5), 2, 5);
+      ctx.lineWidth = lw; ctx.strokeStyle = HIGHLIGHT;
+      strokeCells(cells.slice(span[0], span[1]), lw);
+    }
+    ctx.restore();
+  }
+
   function renderChart() {
     const cv = el.chartCanvas;
     if (!cv || !state.grid) return;
@@ -740,7 +795,38 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, g.w, g.h);
     drawChart(ctx, 0, 0, cell, { numbers, symbols: checked(el.symbolsInput, false), grid: checked(el.gridInput, true), overlay: true, dpr });
-    state.layout = { m: g.m, cell };
+    state.layout = { m: g.m, cell, dpr, numbers };
+    dirty = null;
+  }
+
+  // Yalnızca değişen hücreleri (ve çevresindeki çizgileri) yeniden çiz; tüm şemayı değil
+  let dirty = null, dirtyRaf = 0;
+  function markDirty(x, y) {
+    if (!dirty) dirty = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
+    else {
+      if (x < dirty.x0) dirty.x0 = x; if (y < dirty.y0) dirty.y0 = y;
+      if (x + 1 > dirty.x1) dirty.x1 = x + 1; if (y + 1 > dirty.y1) dirty.y1 = y + 1;
+    }
+    if (!dirtyRaf) dirtyRaf = requestAnimationFrame(flushDirty);
+  }
+  function flushDirty() {
+    dirtyRaf = 0;
+    const L = state.layout, cv = el.chartCanvas;
+    if (!dirty || !L || !cv || !state.grid) { dirty = null; return; }
+    const { W, H } = state, cell = L.cell, d = dirty;
+    dirty = null;
+    // Bir hücre pay: komşu kenar çizgileri ve kalın 10'luk çizgiler de yenilensin
+    const r = { x0: Math.max(0, d.x0 - 1), y0: Math.max(0, d.y0 - 1), x1: Math.min(W, d.x1 + 1), y1: Math.min(H, d.y1 + 1) };
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+    ctx.save();
+    // Kırpma alanı: değişen hücreler + 3px, şema alanının içinde (numaralar etkilenmez)
+    const pad = 3, gx = L.m, gw = W * cell, gh = H * cell;
+    const cx0 = Math.max(gx, gx + d.x0 * cell - pad), cy0 = Math.max(0, d.y0 * cell - pad);
+    const cx1 = Math.min(gx + gw, gx + d.x1 * cell + pad), cy1 = Math.min(gh, d.y1 * cell + pad);
+    ctx.beginPath(); ctx.rect(cx0, cy0, cx1 - cx0, cy1 - cy0); ctx.clip();
+    drawChart(ctx, 0, 0, cell, { numbers: L.numbers, symbols: checked(el.symbolsInput, false), grid: checked(el.gridInput, true), overlay: true, dpr: L.dpr, region: r });
+    ctx.restore();
   }
 
   /* ---------- Lejant ---------- */
@@ -789,71 +875,289 @@
       } else {
         head = '<b>' + (s + 1) + '. Sıra</b> (' + stepDir(s) + '): ';
       }
-      parts.push('<li class="row-line' + (state.done.has(s) ? ' done' : '') + '" data-i="' + s + '">' + head + stepText(s, true) + '</li>');
+      parts.push('<li class="row-line" data-i="' + s + '">' + head + stepText(s, true) + '</li>');
     }
     let intro;
     if (c2c) intro = 'Sağ alt köşeden başla. Her çapraz, şemadaki bir köşegendir.';
-    else if (isFilet()) intro = '1. sıra en alttadır. Dolu kare: 3 çubuk; boş kare: 1 çubuk + 2 zincir.';
-    else intro = '1. sıra en alttaki sıradır ve sağdan sola okunur; her sırada yön değişir.';
-    el.instructions.innerHTML = '<p class="hint">' + intro + '</p><ol>' + parts.join('') + '</ol>';
-    updateProgress();
-  }
-
-  function updateProgress() {
-    const total = stepCount();
-    if (el.instructions) {
-      el.instructions.querySelectorAll('li.row-line').forEach((li) => {
-        const i = +li.dataset.i;
-        li.classList.toggle('done', state.done.has(i));
-        li.classList.toggle('current', i === state.cur);
-      });
+    else {
+      const alt = state.tr.hdir.indexOf('alt') === 0;
+      intro = '1. sıra en ' + (state.tr.vdir === 'down' ? 'üstteki' : 'alttaki') + ' sıradır ve ' + stepDir(0) + ' okunur' + (alt ? '; her sırada yön değişir.' : '.');
+      if (isFilet()) intro += ' Dolu kare: 3 çubuk; boş kare: 1 çubuk + 2 zincir.';
     }
-    const done = state.done.size, pct = total ? Math.round(done / total * 100) : 0;
-    const txt = done + ' / ' + total + (isC2C() ? ' çapraz' : ' sıra') + ' tamamlandı (%' + pct + ')';
-    [el.progressFill, el.knitFill].forEach((f) => { if (f) f.style.width = pct + '%'; });
-    if (el.progressText) el.progressText.textContent = txt;
+    el.instructions.innerHTML = '<p class="hint">' + intro + '</p><ol>' + parts.join('') + '</ol>';
+    markInstr();
   }
 
-  /* ---------- Sıra takipçisi ---------- */
-  function updateTracker(scroll) {
-    if (!state.grid) return;
-    const total = stepCount(), s = state.cur, word = isC2C() ? 'çapraz' : 'sıra';
-    if (el.trackLabel) el.trackLabel.textContent = (isC2C() ? 'Çapraz ' : 'Sıra ') + (s + 1) + ' / ' + total;
-    if (el.trackDir) el.trackDir.textContent = stepDir(s) + (state.done.has(s) ? ' · bitti' : '');
-    if (el.trackText) el.trackText.innerHTML = stepText(s, true);
-    if (el.trackPrev) { el.trackPrev.textContent = 'Önceki ' + word; el.trackPrev.disabled = s <= 0; }
-    if (el.trackNext) { el.trackNext.textContent = 'Sonraki ' + word; el.trackNext.disabled = s >= total - 1; }
-    updateProgress();
-    if (scroll) scrollListTo(s);
-    renderKnit();
+  /* ---------- Sıra takibi (Stitch Fiddle "Progress tracker" gibi) ---------- */
+  function markInstr() {
+    if (!el.instructions) return;
+    el.instructions.querySelectorAll('li.row-line').forEach((li) => {
+      li.classList.toggle('current', state.tr.on && +li.dataset.i === state.cur);
+    });
   }
-  // Sayfayı asla kaydırma: yalnızca talimat listesi kendi içinde kayıyorsa onu ayarla
-  function scrollListTo(s) {
-    const box = el.instructions;
-    if (!box || !box.offsetParent || box.scrollHeight <= box.clientHeight + 1) return;
-    const li = box.querySelector('li.row-line[data-i="' + s + '"]');
-    if (!li) return;
-    const br = box.getBoundingClientRect(), lr = li.getBoundingClientRect();
-    if (lr.top < br.top) box.scrollTop += lr.top - br.top - 8;
-    else if (lr.bottom > br.bottom) box.scrollTop += lr.bottom - br.bottom + 8;
+  // Sıra içinde i. ilmeğin ait olduğu aynı renk grubu: [başlangıç, bitiş)
+  function trGroup(s, i) {
+    const cells = stepCells(s), g = state.grid, W = state.W;
+    if (!cells.length) return [0, 1];
+    i = clamp(i, 0, cells.length - 1);
+    const v = (k) => g[cells[k][1] * W + cells[k][0]], c = v(i);
+    let a = i, b = i + 1;
+    while (a > 0 && v(a - 1) === c) a--;
+    while (b < cells.length && v(b) === c) b++;
+    return [a, b];
   }
-  function goStep(s, scrollList) {
+  function trSet(s, i) {
     if (!state.grid) return;
     s = clamp(s, 0, stepCount() - 1);
-    if (s === state.cur) return;
-    state.cur = s;
+    const n = stepCells(s).length;
+    i = clamp(i || 0, 0, n - 1);
+    if (state.tr.mode === 'group') i = trGroup(s, i)[0];
+    state.cur = s; state.st = i;
+    saveTr();
     renderChart();
-    updateTracker(!!scrollList);
+    updateTrackUI();
+    trScroll();
   }
-  function finishStep() {
+  // İlmek / grup modunda ileri (+1) ya da geri (-1)
+  function trForward(dir) {
+    const tr = state.tr, total = stepCount();
+    if (tr.mode === 'row') { trSet(state.cur + dir, 0); return; }
+    let s = state.cur, i = state.st;
+    const n = stepCells(s).length;
+    if (tr.mode === 'stitch') i += dir;
+    else { const [a, b] = trGroup(s, i); i = dir > 0 ? b : a - 1; }
+    if (i >= n) {
+      if (tr.autoNext && s < total - 1) { s++; i = 0; } else { i = n - 1; if (s >= total - 1) toast('Şemanın sonuna geldin'); }
+    } else if (i < 0) {
+      if (s > 0) { s--; i = stepCells(s).length - 1; } else i = 0;
+    }
+    trSet(s, i);
+  }
+  // ↑ / ↓: tüm sıra modunda şemada yukarı / aşağı; ilmek modlarında ileri / geri
+  function trArrow(up) {
+    if (!state.tr.on) return;
+    if (state.tr.mode === 'row') {
+      const upIsNext = isC2C() || state.tr.vdir !== 'down';
+      trSet(state.cur + (up === upIsNext ? 1 : -1), 0);
+    } else trForward(up ? 1 : -1);
+  }
+  function trTap(p) {
+    const tr = state.tr;
+    if (tr.click === 'next') { if (tr.mode === 'row') trSet(state.cur + 1, 0); else trForward(1); return; }
+    const s = stepOf(p.x, p.y);
+    const idx = stepCells(s).findIndex(([x, y]) => x === p.x && y === p.y);
+    trSet(s, tr.mode === 'row' ? 0 : idx);
+  }
+  // Mevcut konumu çalışma alanında görünür tut (sayfa değil, yalnızca şema alanı kayar)
+  function trScroll() {
+    const w = el.chartWrap, cv = el.chartCanvas, L = state.layout;
+    if (!state.tr.on || !state.tr.keep || !w || !cv || !L || !w.clientHeight) return;
+    const cells = stepCells(state.cur), span = trSpan();
+    const list = span ? cells.slice(span[0], span[1]) : cells;
+    if (!list.length) return;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    list.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+    const wr = w.getBoundingClientRect(), cr = cv.getBoundingClientRect(), c = L.cell;
+    const fit = (a, b, lo, size, prop) => {
+      const pad = Math.min(60, size / 4);
+      if (b - a > size - 2 * pad) return;
+      if (a < lo + pad) w[prop] -= lo + pad - a;
+      else if (b > lo + size - pad) w[prop] += b - (lo + size - pad);
+    };
+    fit(cr.top + y0 * c, cr.top + (y1 + 1) * c, wr.top, w.clientHeight, 'scrollTop');
+    if (span || isC2C()) fit(cr.left + L.m + x0 * c, cr.left + L.m + (x1 + 1) * c, wr.left, w.clientWidth, 'scrollLeft');
+  }
+  function updateTrackUI() {
+    const tr = state.tr, on = !!(tr.on && state.grid);
+    document.body.classList.toggle('track-on', on);
+    if (el.trackToggle) el.trackToggle.setAttribute('aria-pressed', String(on));
+    [el.trackSetBtn, el.trackBright].forEach((b) => { if (b) b.hidden = !on; });
+    if (el.trackBar) el.trackBar.hidden = !on;
+    markInstr();
     if (!state.grid) return;
-    state.done.add(state.cur);
-    saveDone();
-    const total = stepCount();
-    if (state.cur < total - 1) state.cur++;
-    else toast('Tebrikler, şemanın tamamı bitti!');
+    const total = stepCount(), s = state.cur, n = stepCells(s).length, span = trSpan();
+    if (el.trackKind) el.trackKind.textContent = isC2C() ? 'Çapraz' : 'Sıra';
+    if (el.trackNum) el.trackNum.textContent = String(s + 1);
+    if (el.trackSub) {
+      el.trackSub.textContent = span
+        ? 'İlmek ' + (span[1] - span[0] > 1 ? (span[0] + 1) + '–' + span[1] : (span[0] + 1)) + ' / ' + n
+        : '/ ' + total;
+    }
+    if (el.trackUp && el.trackDown) {
+      if (tr.mode === 'row') {
+        const upIsNext = isC2C() || tr.vdir !== 'down';
+        el.trackUp.disabled = upIsNext ? s >= total - 1 : s <= 0;
+        el.trackDown.disabled = upIsNext ? s <= 0 : s >= total - 1;
+      } else {
+        el.trackUp.disabled = s >= total - 1 && span && span[1] >= n;
+        el.trackDown.disabled = s <= 0 && span && span[0] <= 0;
+      }
+    }
+    if (el.trackPanel) {
+      const show = on && tr.panel !== 'none';
+      el.trackPanel.hidden = !show;
+      if (show && tr.panel === 'text') {
+        el.trackPanel.innerHTML = '<b>' + (s + 1) + '. ' + (isC2C() ? 'Çapraz' : 'Sıra') + '</b> (' + stepDir(s) + '): ' + stepText(s, true, true);
+      } else if (show) {
+        el.trackPanel.innerHTML = state.palette.map((c) =>
+          '<span class="tp-col"><span class="dot" style="background:' + c.hex + '"></span>' + esc(c.name) + '</span>').join('');
+      }
+    }
+    if (el.trPos && trDlgOpen()) { el.trPos.max = String(total); el.trPos.value = String(s + 1); }
+  }
+  let trHinted = false;
+  function setTrackOn(v) {
+    if (!state.grid) return;
+    state.tr.on = !!v;
+    if (v) {
+      if (isPaintTool()) setTool('hand');
+      state.cur = clamp(state.cur, 0, stepCount() - 1);
+      if (!trHinted) { trHinted = true; toast('Sıra takibi açık: şemaya dokunarak sırayı seç, ↑ ↓ ile ilerle'); }
+    }
+    const w = el.chartWrap, cv = el.chartCanvas;
+    const fitted = w && cv && cv.offsetWidth <= w.clientWidth && cv.offsetHeight <= w.clientHeight;
+    saveTr();
     renderChart();
-    updateTracker(true);
+    updateTrackUI();
+    // Sağ çubuk yer kapladı: şema önceden sığıyorsa yine sığsın
+    if (fitted && (cv.offsetWidth > w.clientWidth || cv.offsetHeight > w.clientHeight)) fitZoom();
+    if (v) trScroll();
+  }
+  function cycleDark() {
+    const d = state.tr.dark, next = TR_DARK_STEPS.find((v) => v > d + 0.01);
+    state.tr.dark = next != null ? next : TR_DARK_STEPS[0];
+    if (state.tr.dim === 'none') state.tr.dim = 'done';
+    saveTr(); renderChart();
+    toast('Karartma: %' + Math.round(state.tr.dark * 100));
+  }
+
+  /* Sıra takibi ayarları penceresi */
+  const trDlgOpen = () => !!(el.trackDlg && !el.trackDlg.hidden);
+  function trShowTab(name) {
+    if (!el.trackDlg) return;
+    el.trackDlg.querySelectorAll('[data-ttab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ttab === name)));
+    el.trackDlg.querySelectorAll('[data-tpane]').forEach((p) => { p.hidden = p.dataset.tpane !== name; });
+  }
+  function trFillForm() {
+    const tr = state.tr;
+    el.trackDlg.querySelectorAll('[data-tr]').forEach((n) => {
+      const k = n.dataset.tr;
+      if (n.type === 'radio') n.checked = n.value === String(tr[k]);
+      else if (n.type === 'checkbox') n.checked = !!tr[k];
+      else n.value = String(tr[k]);
+    });
+    if (el.trPos) { el.trPos.max = String(stepCount()); el.trPos.value = String(state.cur + 1); }
+    renderTrExample();
+  }
+  // Yön örneği: küçük ızgara, B = başlangıç ilmeği
+  function renderTrExample() {
+    if (!el.trExample) return;
+    const C = 6, R = 4, rows = [];
+    for (let k = 0; k < R; k++) rows[state.tr.vdir === 'down' ? k : R - 1 - k] = k;
+    let html = '';
+    for (let y = 0; y < R; y++) {
+      const k = rows[y], rtl = rowRtl(k);
+      for (let x = 0; x < C; x++) {
+        const start = k === 0 && x === (rtl ? C - 1 : 0);
+        html += '<span class="' + (start ? 'ex-start' : k === 0 ? 'ex-first' : '') + '">' + (start ? 'B' : rtl ? '←' : '→') + '</span>';
+      }
+    }
+    el.trExample.innerHTML = html;
+  }
+  function openTrDlg(tab) {
+    if (!state.grid || !el.trackDlg) return;
+    closeDrawers();
+    trFillForm();
+    trShowTab(tab || 'set');
+    el.trackDlg.hidden = false;
+    syncModalClass();
+  }
+  function closeTrDlg() {
+    if (!trDlgOpen()) return;
+    if (document.activeElement && el.trackDlg.contains(document.activeElement)) document.activeElement.blur();
+    el.trackDlg.hidden = true;
+    syncModalClass();
+  }
+  function trFormChange(e) {
+    const n = e.target;
+    if (n === el.trPos) {
+      if (e.type === 'change') trSet(Math.round(num(el.trPos, 1)) - 1, 0);
+      return;
+    }
+    const k = n.dataset && n.dataset.tr;
+    if (!k || (n.type === 'radio' && !n.checked)) return;
+    if (e.type === 'input' && n.type !== 'range') return;
+    state.tr[k] = n.type === 'checkbox' ? n.checked : n.type === 'range' ? parseFloat(n.value) : n.value;
+    if (k === 'vdir' || k === 'hdir') { renderInstructions(); renderTrExample(); }
+    if (k === 'mode' || k === 'vdir' || k === 'hdir') { trSet(state.cur, state.tr.mode === 'row' ? 0 : state.st); return; }
+    saveTr(); renderChart(); updateTrackUI();
+  }
+  // Tam ekran (desteklenmezse araç çubuklarını gizle)
+  function fsFallback(v) {
+    document.body.classList.toggle('fs-ui', v);
+    if (el.fsExit) el.fsExit.hidden = !v;
+  }
+  function toggleFull() {
+    const de = document.documentElement;
+    if (document.body.classList.contains('fs-ui')) { fsFallback(false); return; }
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      return;
+    }
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!req) { fsFallback(true); return; }
+    try {
+      const r = req.call(de);
+      if (r && r.catch) r.catch(() => fsFallback(true));
+    } catch (err) { fsFallback(true); }
+  }
+  function fitWidth() {
+    const w = el.chartWrap;
+    if (!state.grid || !w || !w.clientWidth) return;
+    const cs = getComputedStyle(w), numbers = checked(el.numbersInput, true), d = screenDpr();
+    const aw = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+    let c = 40;
+    while (c > 4 && chartGeometry(c, numbers).w > aw) c -= 1 / d;
+    state.cell = Math.max(4, Math.floor(c * d + 1e-6) / d);
+    renderChart();
+    w.scrollLeft = 0;
+    if (state.tr.on) trScroll(); else w.scrollTop = w.scrollHeight;
+  }
+
+  // Yazdırırken karartma / çerçeve çıkmasın
+  let printTr = false;
+  on(window, 'beforeprint', () => { if (state.tr.on) { printTr = true; state.tr.on = false; renderChart(); } });
+  on(window, 'afterprint', () => { if (printTr) { printTr = false; state.tr.on = true; renderChart(); } });
+  on(el.trackToggle, 'click', () => setTrackOn(!state.tr.on));
+  on(el.trackSetBtn, 'click', () => openTrDlg('set'));
+  on(el.trackBarSet, 'click', () => openTrDlg('set'));
+  on(el.trackBright, 'click', cycleDark);
+  on(el.trackUp, 'click', () => trArrow(true));
+  on(el.trackDown, 'click', () => trArrow(false));
+  on(el.fsExit, 'click', () => fsFallback(false));
+  if (el.trackDlg) {
+    on(el.trackDlg, 'change', trFormChange);
+    on(el.trackDlg, 'input', trFormChange);
+    let downOut = false;
+    on(el.trackDlg, 'pointerdown', (e) => { downOut = e.target === el.trackDlg; });
+    on(el.trackDlg, 'click', (e) => {
+      const t = e.target;
+      if ((t === el.trackDlg && downOut) || t.closest('[data-close-track]')) { closeTrDlg(); return; }
+      const tab = t.closest('[data-ttab]');
+      if (tab) { trShowTab(tab.dataset.ttab); return; }
+      const act = t.closest('[data-tr-act]');
+      if (!act) return;
+      const a = act.dataset.trAct;
+      closeTrDlg();
+      if (a === 'instr') {
+        const b = document.body;
+        b.classList.remove('settings-open');
+        if (isCompact()) b.classList.add('drawer-right'); else b.classList.remove('right-collapsed');
+        syncToggles();
+      } else if (a === 'colors') openPalette();
+      else if (a === 'fitw') fitWidth();
+      else if (a === 'full') toggleFull();
+    });
   }
 
   /* ---------- İstatistik ve tahminler ---------- */
@@ -892,18 +1196,20 @@
   }
 
   /* ---------- Araçlar ---------- */
-  const CURSORS = { pen: 'crosshair', fill: 'cell', pick: 'copy' };
+  const CURSORS = { hand: 'grab', pen: 'crosshair', fill: 'cell', pick: 'copy' };
+  const PAINT_TOOLS = { pen: 1, fill: 1, pick: 1 };
+  const isPaintTool = (t) => !!PAINT_TOOLS[t || state.tool];
+  // Araç yoksa "El (Kaydır)" etkindir
   function setTool(t) {
-    state.tool = t || null;
+    if (state.painting) cancelStroke();
+    state.tool = PAINT_TOOLS[t] ? t : 'hand';
     document.querySelectorAll('.tool[data-tool]').forEach((b) => {
       const a = b.dataset.tool === state.tool;
       b.classList.toggle('active', a);
       b.setAttribute('aria-pressed', a ? 'true' : 'false');
     });
-    document.body.classList.toggle('paint-mode', !!state.tool);
-    if (el.chartCanvas) {
-      el.chartCanvas.style.cursor = CURSORS[state.tool] || 'pointer';
-    }
+    document.body.classList.toggle('paint-mode', isPaintTool());
+    if (el.chartCanvas) el.chartCanvas.style.cursor = CURSORS[state.tool] || 'default';
   }
 
   function updateToolbar() {
@@ -914,26 +1220,86 @@
     if (el.redoBtn) el.redoBtn.disabled = !state.redo.length;
   }
 
-  function cellAt(e) {
+  // Ekran noktasının şemadaki (kesirli) hücre konumu; şema dışında da değer verir
+  function cellPos(cx, cy) {
     const rect = el.chartCanvas.getBoundingClientRect();
     const { m, cell } = state.layout;
-    const x = Math.floor((e.clientX - rect.left - m) / cell), y = Math.floor((e.clientY - rect.top) / cell);
+    return { fx: (cx - rect.left - m) / cell, fy: (cy - rect.top) / cell };
+  }
+  function cellAt(e) {
+    const q = cellPos(e.clientX, e.clientY);
+    const x = Math.floor(q.fx), y = Math.floor(q.fy);
     if (x < 0 || y < 0 || x >= state.W || y >= state.H) return null;
     return { x, y, i: y * state.W + x };
   }
 
-  function paintAt(e) {
-    const p = cellAt(e);
-    if (!p || state.grid[p.i] === state.selected) return;
-    state.grid[p.i] = state.selected;
-    state.strokeChanged = true;
-    renderChart();
+  /* Çizgi (kalem darbesi): tek geri alma adımı, yerel çizim, darbe sonunda tam yenileme */
+  function beginStroke() {
+    state.painting = true;
+    state.strokeChanged = false;
+    state.strokeSnap = snapshot();
+    state.strokeRedo = state.redo;
+    state.strokeLast = null;
+  }
+  function setCell(x, y) {
+    if (x < 0 || y < 0 || x >= state.W || y >= state.H) return;
+    const i = y * state.W + x;
+    if (state.grid[i] === state.selected) return;
+    if (!state.strokeChanged) {
+      // İlk değişiklikte geri alma adımı eklenir (boş dokunuş geçmişi bozmaz)
+      state.strokeChanged = true;
+      state.undo.push(state.strokeSnap);
+      if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+      state.redo = [];
+      updateToolbar();
+    }
+    state.grid[i] = state.selected;
+    markDirty(x, y);
+  }
+  // Son konumdan yeni konuma kadar aradaki tüm hücreleri boya (hızlı çizgide boşluk kalmasın)
+  function strokeTo(cx, cy) {
+    if (!state.painting || !state.layout) return;
+    const q = cellPos(cx, cy);
+    const x1 = Math.floor(q.fx), y1 = Math.floor(q.fy);
+    const last = state.strokeLast;
+    state.strokeLast = { x: x1, y: y1 };
+    if (!last) { setCell(x1, y1); return; }
+    let x0 = last.x, y0 = last.y;
+    if (x0 === x1 && y0 === y1) return;
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy, guard = 0;
+    while (guard++ < 4000) {
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+      setCell(x0, y0);
+    }
+  }
+  function strokeEvent(e) {
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (list && list.length) list.forEach((c) => strokeTo(c.clientX, c.clientY));
+    else strokeTo(e.clientX, e.clientY);
   }
   function finishPaint() {
     if (!state.painting) return;
     state.painting = false;
-    if (!state.strokeChanged) { state.undo.pop(); updateToolbar(); return; }
+    state.strokeSnap = null;
+    if (!state.strokeChanged) return;
     afterEdit();
+  }
+  // İkinci parmak gelince ya da kalem değişince yarım çizgiyi geri al
+  function cancelStroke() {
+    if (!state.painting) return;
+    state.painting = false;
+    if (state.strokeChanged && state.strokeSnap) {
+      state.grid = state.strokeSnap.grid;
+      state.undo.pop();
+      state.redo = state.strokeRedo || [];
+      renderChart();
+      updateToolbar();
+    }
+    state.strokeSnap = null;
   }
 
   function floodFill(start) {
@@ -1090,7 +1456,7 @@
     return {
       app: 'ilmek-ilmek', v: 2, W: state.W, H: state.H, grid: Array.from(state.grid),
       palette: palData(),
-      settings, done: [...state.done], cur: state.cur, cell: state.cell, src: state.src || null,
+      settings, tracker: trData(), cur: state.cur, cell: state.cell, src: state.src || null,
       title: chartName(), saved: Date.now()
     };
   }
@@ -1108,8 +1474,7 @@
     if (el.chartTitle) el.chartTitle.value = (d.title && String(d.title).slice(0, 60)) || 'Adsız şema';
     state.W = d.W; state.H = d.H; state.grid = Uint8Array.from(d.grid);
     setPalette(d.palette); recount();
-    state.done = new Set(d.done || []);
-    state.cur = clamp(d.cur != null ? d.cur : firstUndone(), 0, stepCount() - 1);
+    trApplyData(d.tracker || { cur: d.cur });
     state.cell = clamp(d.cell || 14, 4, 40);
     state.selected = 0; state.edited = false;
     if (state.src) {
@@ -1125,7 +1490,7 @@
       img.src = state.src;
     }
     updateHeightOut();
-    saveDone();
+    saveTr();
     showChart(); renderAll();
     return true;
   }
@@ -1196,7 +1561,7 @@
   on(el.stitchType, 'change', () => {
     updateHeightOut();
     if (state.img) scheduleGenerate();
-    else if (state.grid) { loadDone(); state.cur = firstUndone(); renderAll(); }
+    else if (state.grid) { state.cur = clamp(state.cur, 0, stepCount() - 1); state.st = 0; renderAll(); }
   });
   ['symbolsInput', 'gridInput', 'numbersInput'].forEach((k) => on(el[k], 'change', renderChart));
   on(el.generateBtn, 'click', () => {
@@ -1206,23 +1571,36 @@
     enterEditor(true);
   });
 
-  const zoom = (f) => {
-    state.cell = clamp(Math.round(state.cell * f * 100) / 100, 4, 40);
+  /* ---------- Yakınlaştırma: odak noktası yerinde kalır ---------- */
+  function zoomTo(cell, cx, cy) {
+    const w = el.chartWrap, cv = el.chartCanvas;
+    if (!state.grid || !state.layout || !w) return;
+    cell = clamp(cell, 4, 40);
+    if (cx == null) {
+      const wr = w.getBoundingClientRect();
+      cx = wr.left + w.clientWidth / 2; cy = wr.top + w.clientHeight / 2;
+    }
+    const q = cellPos(cx, cy);
+    state.cell = cell;
     renderChart();
-  };
+    const r = cv.getBoundingClientRect(), L = state.layout;
+    w.scrollLeft += r.left + L.m + q.fx * L.cell - cx;
+    w.scrollTop += r.top + q.fy * L.cell - cy;
+  }
+  const zoom = (f) => zoomTo(Math.round(state.cell * f * 100) / 100);
   on(el.zoomIn, 'click', () => zoom(1.25));
   on(el.zoomOut, 'click', () => zoom(1 / 1.25));
   on(el.fitBtn, 'click', () => fitZoom());
 
   // Araç çubuğu
   document.querySelectorAll('.tool[data-tool]').forEach((b) => on(b, 'click', () => {
-    setTool(state.tool === b.dataset.tool ? null : b.dataset.tool);
+    const t = b.dataset.tool;
+    setTool(t === 'hand' || state.tool === t ? 'hand' : t);
   }));
   on(el.undoBtn, 'click', undo);
   on(el.redoBtn, 'click', redo);
 
-  // Şema üzerinde tıklama
-  // Tek dokunuş eylemi (kova, damlalık, sıra seçimi). Sayfa kaydırılmaz.
+  // Tek dokunuş eylemi (kova, damlalık). El aracında dokunuş hiçbir şey yapmaz.
   function applyTap(p) {
     if (!p) return;
     if (state.tool === 'fill') {
@@ -1232,107 +1610,199 @@
       selectColor(state.grid[p.i]);
       setTool('pen');
       toast('Renk alındı: ' + state.palette[state.selected].abbr + ' · ' + state.palette[state.selected].name);
-    } else {
-      goStep(stepOf(p.x, p.y), false);
+    } else if (state.tr.on) {
+      trTap(p);
     }
   }
 
-  on(el.chartCanvas, 'pointerdown', (e) => {
-    if (!state.grid) return;
-    if (e.pointerType === 'touch') { touchDown(e); return; }
-    const p = cellAt(e);
-    if (state.tool === 'pen') {
-      e.preventDefault();
-      pushUndo();
-      state.painting = true; state.strokeChanged = false;
-      try { el.chartCanvas.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
-      paintAt(e);
-    } else if (p) {
-      if (state.tool) e.preventDefault();
-      applyTap(p);
-    }
-  });
-  on(el.chartCanvas, 'pointermove', (e) => {
-    if (e.pointerType === 'touch') { touchMove(e); return; }
-    if (state.painting) paintAt(e);
-  });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => on(el.chartCanvas, t, (e) => {
-    if (e.pointerType === 'touch') touchUp(e); else finishPaint();
-  }));
-
-  /* ---------- Dokunmatik: kaydır, iki parmakla yakınlaştır, dokun ---------- */
-  const touch = { pts: new Map(), mode: null, sx: 0, sy: 0, lx: 0, ly: 0, d0: 1, c0: 14, raf: 0 };
-  const tList = () => [...touch.pts.values()];
-  const tDist = () => { const p = tList(); return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1; };
-  const tMid = () => { const p = tList(); return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }; };
-
+  /* ---------- İşaretçi hareketleri (fare, kalem, dokunmatik) ----------
+   * Fare / kalem (Apple Pencil): boyama aracı seçiliyse her zaman boyar; El aracında kaydırır.
+   *   Kalem basılıyken gelen dokunuşlar (avuç) yok sayılır.
+   * Tek parmak: Kalem → boyar, Kova/Damlalık → dokununca uygular (sürüklenirse kaydırır), El → kaydırır.
+   * İki parmak: her zaman kaydır + yakınlaştır. Çizim sırasında ikinci parmak gelirse yarım çizgi geri alınır.
+   */
+  const G = { pts: new Map(), mode: null, penId: null, penMode: null, lx: 0, ly: 0, sx: 0, sy: 0, pinch: null, praf: 0, samples: [], kin: 0 };
+  const tPts = () => { const it = G.pts.values(); return [it.next().value, it.next().value]; };
   function panBy(dx, dy) {
     const w = el.chartWrap;
     w.scrollLeft += dx; w.scrollTop += dy;
   }
-  function touchDown(e) {
+  function stopKinetic() { if (G.kin) { cancelAnimationFrame(G.kin); G.kin = 0; } }
+  function trackVel(x, y) {
+    const t = performance.now();
+    G.samples.push({ x, y, t });
+    while (G.samples.length > 2 && t - G.samples[0].t > 100) G.samples.shift();
+  }
+  // Parmak bırakılınca kayma biraz devam etsin (doğal kaydırma hissi)
+  function startKinetic() {
+    const s = G.samples, n = s.length;
+    G.samples = [];
+    if (n < 2) return;
+    const a = s[0], b = s[n - 1], dt = b.t - a.t;
+    if (dt <= 0 || performance.now() - b.t > 60) return;
+    let vx = (a.x - b.x) / dt, vy = (a.y - b.y) / dt;
+    if (Math.hypot(vx, vy) < 0.25) return;
+    let last = performance.now();
+    const step = (now) => {
+      const d = Math.min(40, now - last); last = now;
+      panBy(vx * d, vy * d);
+      const k = Math.pow(0.94, d / 16);
+      vx *= k; vy *= k;
+      G.kin = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    G.kin = requestAnimationFrame(step);
+  }
+
+  // İki parmak: hareket sırasında yalnızca CSS dönüşümüyle önizleme, bitince tek ve keskin çizim
+  function startPinch() {
+    const [a, b] = tPts(), w = el.chartWrap, cv = el.chartCanvas;
+    const m0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    G.pinch = {
+      d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0, m: m0, s: 1,
+      r0: cv.getBoundingClientRect(), c0: state.cell, L: state.layout,
+      sl: w.scrollLeft, st: w.scrollTop
+    };
+    cv.style.transformOrigin = '0 0';
+    cv.style.willChange = 'transform';
+    G.mode = 'pinch';
+  }
+  function pinchFrame() {
+    G.praf = 0;
+    const P = G.pinch;
+    if (!P || G.pts.size < 2) return;
+    const [a, b] = tPts(), w = el.chartWrap;
+    P.m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    P.s = clamp((Math.hypot(a.x - b.x, a.y - b.y) || 1) / P.d0, 4 / P.c0, 40 / P.c0);
+    // Dönüşümsüz konum (kaydırma sınırına takılma olursa telafi edilir)
+    const bx = P.r0.left - (w.scrollLeft - P.sl), by = P.r0.top - (w.scrollTop - P.st);
+    const tx = P.m.x - P.s * (P.m0.x - P.r0.left) - bx, ty = P.m.y - P.s * (P.m0.y - P.r0.top) - by;
+    el.chartCanvas.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + P.s + ')';
+  }
+  function endPinch() {
+    const P = G.pinch, cv = el.chartCanvas, w = el.chartWrap;
+    if (G.praf) { cancelAnimationFrame(G.praf); G.praf = 0; }
+    G.pinch = null;
+    cv.style.transform = ''; cv.style.willChange = '';
+    if (!P) return;
+    // Parmakların altındaki şema noktası
+    const fx = (P.m0.x - P.r0.left - P.L.m) / P.c0, fy = (P.m0.y - P.r0.top) / P.c0;
+    const cell = snapCell(clamp(P.c0 * P.s, 4, 40));
+    if (Math.abs(cell - P.c0) > 1e-6) { state.cell = cell; renderChart(); }
+    const r = cv.getBoundingClientRect(), L = state.layout;
+    w.scrollLeft += r.left + L.m + fx * L.cell - P.m.x;
+    w.scrollTop += r.top + fy * L.cell - P.m.y;
+  }
+
+  // Kalem basılıyken parmakla yapılan her şeyi iptal et
+  function abortTouches() {
+    if (G.mode === 'paint') cancelStroke();
+    if (G.mode === 'pinch') endPinch();
+    G.pts.clear(); G.mode = null; G.samples = [];
+  }
+
+  function onDown(e) {
+    if (!state.grid || !state.layout) return;
+    stopKinetic();
+    const w = el.chartWrap, t = e.pointerType;
+    if (t !== 'touch') {
+      if (G.penId != null) return;
+      if (t === 'mouse') {
+        if (e.button !== 0 && e.button !== 1) return;
+        // Kaydırma çubuğuna tıklama: tarayıcıya bırak
+        if (e.target === w && (e.offsetX > w.clientWidth || e.offsetY > w.clientHeight)) return;
+        if (e.button === 0 && isPaintTool() && e.target !== el.chartCanvas && state.tool !== 'pen') return;
+      }
+      if (G.pts.size) abortTouches();
+      e.preventDefault();
+      G.penId = e.pointerId;
+      try { w.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+      G.lx = G.sx = e.clientX; G.ly = G.sy = e.clientY;
+      G.penBtn = e.button;
+      if (e.button === 1 || !isPaintTool()) { G.penMode = 'pan'; w.classList.add('grabbing'); }
+      else if (state.tool === 'pen') { G.penMode = 'paint'; beginStroke(); strokeEvent(e); }
+      else { G.penMode = null; applyTap(cellAt(e)); }
+      return;
+    }
+    // Dokunmatik
+    if (G.penId != null) return; // avuç / bilek dokunuşu
     e.preventDefault();
-    touch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touch.pts.size === 1) {
-      touch.sx = touch.lx = e.clientX; touch.sy = touch.ly = e.clientY;
-      touch.mode = 'tap';
-      if (state.tool === 'pen') {
-        pushUndo();
-        state.painting = true; state.strokeChanged = false;
-        touch.mode = 'paint';
-        paintAt(e);
-      }
-    } else if (touch.pts.size === 2) {
-      if (state.painting) {
-        // ikinci parmak geldi: yarım kalan çizgiyi geri al
-        state.painting = false;
-        const snap = state.undo.pop();
-        if (snap && state.strokeChanged) { state.grid = snap.grid; renderChart(); }
-        updateToolbar();
-      }
-      touch.mode = 'pinch'; touch.d0 = tDist(); touch.c0 = state.cell;
-      const m = tMid(); touch.lx = m.x; touch.ly = m.y;
+    try { w.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+    G.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (G.pts.size === 1) {
+      G.sx = G.lx = e.clientX; G.sy = G.ly = e.clientY;
+      G.samples = [];
+      if (state.tool === 'pen') { G.mode = 'paint'; beginStroke(); strokeEvent(e); }
+      else G.mode = 'tap'; // dokunuş: uygula (kova, damlalık, sıra seçimi); sürüklenirse kaydır
+    } else if (G.pts.size === 2) {
+      if (G.mode === 'paint') cancelStroke();
+      startPinch();
     }
   }
-  function touchMove(e) {
-    const p = touch.pts.get(e.pointerId);
+  function onMove(e) {
+    if (e.pointerId === G.penId) {
+      if (G.penMode === 'paint') strokeEvent(e);
+      else if (G.penMode === 'pan') { panBy(G.lx - e.clientX, G.ly - e.clientY); G.lx = e.clientX; G.ly = e.clientY; }
+      return;
+    }
+    const p = G.pts.get(e.pointerId);
     if (!p) return;
     p.x = e.clientX; p.y = e.clientY;
-    if (touch.mode === 'paint') { if (state.painting) paintAt(e); return; }
-    if (touch.mode === 'pinch') { if (!touch.raf) touch.raf = requestAnimationFrame(doPinch); return; }
-    if (touch.mode === 'tap' && Math.hypot(e.clientX - touch.sx, e.clientY - touch.sy) > 8) touch.mode = 'pan';
-    if (touch.mode === 'pan') {
-      panBy(touch.lx - e.clientX, touch.ly - e.clientY);
-      touch.lx = e.clientX; touch.ly = e.clientY;
+    if (G.mode === 'paint') { strokeEvent(e); return; }
+    if (G.mode === 'pinch') { if (!G.praf) G.praf = requestAnimationFrame(pinchFrame); return; }
+    if (G.mode === 'tap') {
+      if (Math.hypot(e.clientX - G.sx, e.clientY - G.sy) < 10) return;
+      G.mode = 'pan';
+    }
+    if (G.mode === 'pan' || G.mode === 'pan2') {
+      panBy(G.lx - e.clientX, G.ly - e.clientY);
+      G.lx = e.clientX; G.ly = e.clientY;
+      trackVel(e.clientX, e.clientY);
     }
   }
-  function doPinch() {
-    touch.raf = 0;
-    if (touch.mode !== 'pinch' || touch.pts.size < 2) return;
-    const m = tMid(), w = el.chartWrap, cv = el.chartCanvas;
-    panBy(touch.lx - m.x, touch.ly - m.y);
-    touch.lx = m.x; touch.ly = m.y;
-    const cell = clamp(Math.round(touch.c0 * tDist() / touch.d0 * 4) / 4, 4, 40);
-    if (cell === state.cell) return;
-    const r = cv.getBoundingClientRect();
-    const fx = (m.x - r.left) / r.width, fy = (m.y - r.top) / r.height;
-    state.cell = cell;
-    renderChart();
-    const r2 = cv.getBoundingClientRect();
-    w.scrollLeft += r2.left + fx * r2.width - m.x;
-    w.scrollTop += r2.top + fy * r2.height - m.y;
-  }
-  function touchUp(e) {
-    if (!touch.pts.has(e.pointerId)) return;
-    touch.pts.delete(e.pointerId);
-    if (touch.mode === 'tap' && e.type === 'pointerup' && !touch.pts.size) applyTap(cellAt(e));
-    if (touch.mode === 'paint') finishPaint();
-    if (touch.mode === 'pinch' && touch.pts.size === 1) {
-      const p = tList()[0];
-      touch.mode = 'pan'; touch.lx = p.x; touch.ly = p.y;
+  function onUp(e) {
+    if (e.pointerId === G.penId) {
+      if (G.penMode === 'paint') finishPaint();
+      // Kaydırma modunda yerinde tıklama: sıra takibinde konumu ayarlar
+      else if (G.penMode === 'pan' && G.penBtn === 0 && e.type === 'pointerup' && Math.hypot(e.clientX - G.sx, e.clientY - G.sy) < 6) applyTap(cellAt(e));
+      G.penId = null; G.penMode = null;
+      el.chartWrap.classList.remove('grabbing');
+      return;
     }
-    if (!touch.pts.size) touch.mode = null;
+    if (!G.pts.has(e.pointerId)) return;
+    G.pts.delete(e.pointerId);
+    const left = G.pts.size;
+    if (G.mode === 'paint') { finishPaint(); G.mode = null; }
+    else if (G.mode === 'tap') { if (e.type === 'pointerup' && !left) applyTap(cellAt(e)); G.mode = left ? G.mode : null; }
+    else if (G.mode === 'pinch' && left < 2) {
+      endPinch();
+      // Kalan parmak yalnızca kaydırır (boyamaz) — tüm parmaklar kalkana kadar
+      if (left) { const p = G.pts.values().next().value; G.mode = 'pan2'; G.lx = p.x; G.ly = p.y; G.samples = []; }
+      else G.mode = null;
+    } else if ((G.mode === 'pan' || G.mode === 'pan2') && !left) { if (e.type === 'pointerup') startKinetic(); G.mode = null; }
+    if (!left) G.mode = null;
   }
+  on(el.chartWrap, 'pointerdown', onDown);
+  on(el.chartWrap, 'pointermove', onMove);
+  on(el.chartWrap, 'pointerup', onUp);
+  on(el.chartWrap, 'pointercancel', onUp);
+  on(el.chartWrap, 'lostpointercapture', (e) => { if (e.pointerId === G.penId || G.pts.has(e.pointerId)) onUp(e); });
+  // Uzun basınca menü / büyüteç çıkmasın
+  on(el.chartWrap, 'contextmenu', (e) => e.preventDefault());
+  // Ctrl + tekerlek (ve dokunmatik yüzey kıstırma): imlecin olduğu yere yakınlaştır
+  let wheelZ = null;
+  on(el.chartWrap, 'wheel', (e) => {
+    if (!e.ctrlKey || !state.grid) return;
+    e.preventDefault();
+    if (!wheelZ) {
+      wheelZ = { f: 1, x: e.clientX, y: e.clientY };
+      requestAnimationFrame(() => { const z = wheelZ; wheelZ = null; zoomTo(snapCell(state.cell * z.f), z.x, z.y); });
+    }
+    wheelZ.f *= Math.exp(-clamp(e.deltaY, -50, 50) * 0.01);
+    wheelZ.x = e.clientX; wheelZ.y = e.clientY;
+  }, { passive: false });
+  // iOS Safari: düzenleyicide sayfa yakınlaştırması olmasın
+  ['gesturestart', 'gesturechange'].forEach((t) => on(document, t, (e) => { if (isEditor()) e.preventDefault(); }, { passive: false }));
+  on(el.chartWrap, 'touchmove', (e) => e.preventDefault(), { passive: false });
 
   /* ---------- Sığdır ---------- */
   // Şemayı çalışma alanına (genişlik ve yükseklik) sığdır
@@ -1356,7 +1826,9 @@
       while (c2 > 4 && chartGeometry(c2, numbers).w > aw) c2 -= 0.5;
       cell = Math.max(cell, Math.min(c2, 8));
     }
-    state.cell = cell;
+    // Aşağı yuvarla: piksel oturtma şemayı alandan taşırmasın
+    const d = screenDpr();
+    state.cell = Math.max(4, Math.floor(cell * d + 1e-6) / d);
     renderChart();
     w.scrollLeft = 0;
     w.scrollTop = w.scrollHeight; // 1. sıra en altta
@@ -1448,7 +1920,7 @@
     if (el.settingsForm && slot && el.settingsForm.parentElement !== slot) slot.appendChild(el.settingsForm);
   }
   function syncToggles() {
-    const b = document.body, m = isMobile(), so = b.classList.contains('settings-open');
+    const b = document.body, m = isCompact(), so = b.classList.contains('settings-open');
     if (el.toggleRight) el.toggleRight.setAttribute('aria-pressed', String(m ? b.classList.contains('drawer-right') : !b.classList.contains('right-collapsed')));
     if (el.settingsBtn) el.settingsBtn.setAttribute('aria-pressed', String(so));
     if (el.settingsDrawer) el.settingsDrawer.setAttribute('aria-hidden', String(!so));
@@ -1461,7 +1933,7 @@
   function togglePanel() {
     const b = document.body;
     b.classList.remove('settings-open');
-    if (isMobile()) b.classList.toggle('drawer-right');
+    if (isCompact()) b.classList.toggle('drawer-right');
     else b.classList.toggle('right-collapsed');
     syncToggles();
   }
@@ -1483,10 +1955,10 @@
     window.scrollTo(0, 0);
     if (fresh) { state.undo = []; state.redo = []; }
     renderAll();
-    if (fresh) requestAnimationFrame(() => fitZoom(isMobile() ? 0 : 14));
+    if (fresh) requestAnimationFrame(() => fitZoom(isMobile() ? 0 : coarse() ? 12 : 14));
   }
   function leaveEditor(silent) {
-    if (knitIsOpen()) closeKnit(false);
+    if (trDlgOpen()) closeTrDlg();
     if (editIsOpen()) closeEdit();
     if (paletteIsOpen()) closePalette();
     closeOverlays();
@@ -1562,140 +2034,12 @@
   on(el.chartTitle, 'change', () => { if (!el.chartTitle.value.trim()) el.chartTitle.value = 'Adsız şema'; });
   on(el.chartTitle, 'keydown', (e) => { if (e.key === 'Enter') el.chartTitle.blur(); });
   if (mq.addEventListener) mq.addEventListener('change', () => { closeDrawers(); document.body.classList.remove('nav-open'); });
+  if (mqCompact.addEventListener) mqCompact.addEventListener('change', closeDrawers);
+  // iOS: adres çubuğu / klavye açılınca görünür yükseklik
+  const vv = window.visualViewport;
+  const syncVh = () => { if (vv) document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px'); };
+  if (vv) { vv.addEventListener('resize', syncVh); syncVh(); }
   on(window, 'resize', () => { if (!isEditor() && currentStep === 'settings') drawPreview(); });
-  /* ---------- Örme modu ---------- */
-  let wakeLock = null;
-  const knitIsOpen = () => !!(el.knit && !el.knit.hidden);
-  async function requestWake() {
-    try {
-      if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request('screen');
-        wakeLock.addEventListener('release', () => { wakeLock = null; });
-      }
-    } catch (e) { wakeLock = null; }
-  }
-  function releaseWake() {
-    if (!wakeLock) return;
-    try { wakeLock.release().catch(() => {}); } catch (e) { /* yok say */ }
-    wakeLock = null;
-  }
-  function openKnit() {
-    if (!state.grid || !el.knit) { toast('Önce bir şema oluştur'); return; }
-    if (state.tool) setTool(null);
-    el.knit.hidden = false;
-    document.body.classList.add('knit-open');
-    renderKnit();
-    requestWake();
-    try { history.pushState({ knit: 1 }, ''); } catch (e) { /* yok say */ }
-    if (el.knitDone) el.knitDone.focus({ preventScroll: true });
-  }
-  function closeKnit(fromHistory) {
-    if (!knitIsOpen()) return;
-    el.knit.hidden = true;
-    document.body.classList.remove('knit-open');
-    releaseWake();
-    if (!fromHistory && history.state && history.state.knit) history.back();
-    if (el.knitBtn) el.knitBtn.focus({ preventScroll: true });
-  }
-  function dirArrow(s) {
-    const d = stepDir(s);
-    return { 'sağdan sola': '← sağdan sola', 'soldan sağa': 'soldan sağa →', 'aşağıdan yukarı': '↑ aşağıdan yukarı', 'yukarıdan aşağı': '↓ yukarıdan aşağı' }[d] || d;
-  }
-  function renderKnit() {
-    if (!knitIsOpen() || !state.grid) return;
-    const s = state.cur, total = stepCount(), c2c = isC2C();
-    el.knitTitle.innerHTML = (s + 1) + '<small>. ' + (c2c ? 'çapraz' : 'sıra') + ' / ' + total + '</small>';
-    el.knitDir.textContent = dirArrow(s) + (state.done.has(s) ? ' · bitti' : '');
-    el.knitDir.classList.toggle('is-done', state.done.has(s));
-    const cells = stepCells(s);
-    let items;
-    if (isFilet()) {
-      items = filetRuns(cells).map((r) => ({ n: r.n, sym: r.full ? 'dolu' : 'boş', name: r.full ? 'Dolu kare' : 'Boş kare', fill: r.full ? '#2b2420' : '#ffffff', ink: r.full ? '#fff' : '#2b2420' }));
-    } else {
-      items = runs(cells).map((r) => {
-        const c = state.palette[r.c];
-        return { n: r.n, sym: c.abbr, name: c.name, fill: c.hex, ink: lum(c) > 140 ? '#2b2420' : '#ffffff' };
-      });
-    }
-    let pos = 0;
-    el.knitRuns.innerHTML = items.map((it) => {
-      const from = pos + 1; pos += it.n;
-      return '<li class="knit-run"><span class="kr-chip" style="background:' + it.fill + ';color:' + it.ink + '"><b>' + it.n + '</b><span>×</span><em>' + esc(it.sym) + '</em></span>' +
-        '<span class="kr-meta"><strong>' + esc(it.name) + '</strong><small>' + (from === pos ? from + '. ilmek' : from + '–' + pos + '. ilmek') + '</small></span></li>';
-    }).join('');
-    el.knitRuns.scrollTop = 0;
-    if (el.knitSum) el.knitSum.textContent = 'Bu ' + (c2c ? 'çaprazda' : 'sırada') + ' ' + pos + ' ilmek · ' + (items.length - 1) + ' renk değişimi';
-    if (el.knitPrev) el.knitPrev.disabled = s <= 0;
-    if (el.knitDone) el.knitDone.textContent = s >= total - 1 ? 'Tamamladım, bitir' : 'Tamamladım, sonraki';
-    drawKnitStrip();
-  }
-  // Mevcut sıranın çevresindeki küçük şema şeridi
-  function drawKnitStrip() {
-    const cv = el.knitCanvas, box = el.knitStrip;
-    if (!cv || !box) return;
-    const avail = box.clientWidth - 14;
-    if (avail <= 0) return;
-    const { W, H, grid } = state, c2c = isC2C(), empty = emptyIdx();
-    let cell, y0, rows;
-    if (c2c) {
-      cell = Math.max(1, Math.min(avail / W, 150 / H, 24));
-      y0 = 0; rows = H;
-    } else {
-      cell = Math.max(2, Math.min(avail / W, 24));
-      rows = Math.min(5, H);
-      y0 = clamp(H - 1 - state.cur - 2, 0, H - rows);
-    }
-    const cw = W * cell, ch = rows * cell, dpr = Math.min(window.devicePixelRatio || 1, 3);
-    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-    cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
-    const ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cc = Math.ceil(cell);
-    for (let r = 0; r < rows; r++) {
-      const y = y0 + r;
-      for (let x = 0; x < W; x++) {
-        ctx.fillStyle = cellFill(grid[y * W + x], empty);
-        ctx.fillRect(x * cell, r * cell, cc, cc);
-        if (state.done.has(stepOf(x, y))) { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(x * cell, r * cell, cc, cc); }
-      }
-    }
-    if (cell >= 6) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1; ctx.beginPath();
-      for (let x = 0; x <= W; x++) { ctx.moveTo(Math.round(x * cell) + 0.5, 0); ctx.lineTo(Math.round(x * cell) + 0.5, ch); }
-      for (let r = 0; r <= rows; r++) { ctx.moveTo(0, Math.round(r * cell) + 0.5); ctx.lineTo(cw, Math.round(r * cell) + 0.5); }
-      ctx.stroke();
-    }
-    ctx.strokeStyle = HIGHLIGHT; ctx.lineWidth = 2.5;
-    if (c2c) {
-      stepCells(state.cur).forEach(([x, y]) => ctx.strokeRect(x * cell + 1, y * cell + 1, Math.max(1, cell - 2), Math.max(1, cell - 2)));
-    } else {
-      const r = H - 1 - state.cur - y0;
-      ctx.strokeRect(1.25, r * cell + 1.25, cw - 2.5, cell - 2.5);
-    }
-  }
-  on(el.knitBtn, 'click', openKnit);
-  on(el.knitClose, 'click', () => closeKnit(false));
-  on(el.knitPrev, 'click', () => goStep(state.cur - 1));
-  on(el.knitDone, 'click', finishStep);
-  on(window, 'popstate', () => closeKnit(true));
-  on(document, 'visibilitychange', () => { if (knitIsOpen() && document.visibilityState === 'visible') requestWake(); });
-  on(window, 'resize', () => { if (knitIsOpen()) drawKnitStrip(); });
-  // Sağa / sola kaydırarak sıra değiştir
-  (function () {
-    let sx = 0, sy = 0, active = false;
-    on(el.knit, 'touchstart', (e) => {
-      if (e.touches.length !== 1) { active = false; return; }
-      active = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-    }, { passive: true });
-    on(el.knit, 'touchend', (e) => {
-      if (!active) return;
-      active = false;
-      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      goStep(state.cur + (dx < 0 ? 1 : -1));
-    }, { passive: true });
-  })();
-
   /* ---------- Renk şeridi, Renk paleti ve Rengi düzenle pencereleri ---------- */
   function hsv2rgb(h, s, v) {
     const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
@@ -1730,7 +2074,7 @@
     state.redo = [];
     updateToolbar();
   }
-  function syncModalClass() { document.body.classList.toggle('modal-open', paletteIsOpen() || editIsOpen()); }
+  function syncModalClass() { document.body.classList.toggle('modal-open', paletteIsOpen() || editIsOpen() || trDlgOpen()); }
 
   function mergeChooser(i) {
     const c = state.palette[i];
@@ -2053,7 +2397,7 @@
     const b = e.target.closest('.cs-sw');
     if (!b) return;
     selectColor(+b.dataset.i);
-    if (!state.tool && !penHinted) { penHinted = true; toast('Boyamak için Kalem ya da Kova\'yı seç. Çift tıklayınca renk düzenlenir.'); }
+    if (!isPaintTool() && !penHinted) { penHinted = true; toast('Boyamak için Kalem ya da Kova\'yı seç. Çift tıklayınca renk düzenlenir.'); }
   });
   on(el.stripColors, 'dblclick', (e) => {
     const b = e.target.closest('.cs-sw');
@@ -2062,19 +2406,12 @@
   on(el.stripAdd, 'click', () => openEdit(-1, 'color'));
   on(el.stripPalette, 'click', openPalette);
 
-  // Talimatlar
+  // Talimatlar: sıra takibi açıkken satıra dokununca o sıraya git
   on(el.instructions, 'click', (e) => {
     const li = e.target.closest('li.row-line');
-    if (!li || !SHOW_TRACKER) return;
-    const i = +li.dataset.i;
-    if (state.done.has(i)) state.done.delete(i); else state.done.add(i);
-    saveDone(); renderChart(); updateTracker(false);
+    if (!li || !state.tr.on) return;
+    trSet(+li.dataset.i, 0);
   });
-
-  // Takipçi
-  on(el.trackPrev, 'click', () => goStep(state.cur - 1, true));
-  on(el.trackNext, 'click', () => goStep(state.cur + 1, true));
-  on(el.trackDone, 'click', finishStep);
 
   // Boş şema ve desenler
   on(el.blankBtn, 'click', blankChart);
@@ -2086,11 +2423,6 @@
   on(el.blankW, 'input', blankNote);
   on(el.blankH, 'input', blankNote);
 
-  on(el.resetProgress, 'click', () => {
-    if (!state.grid) return;
-    state.done.clear(); state.cur = 0; saveDone(); renderChart(); updateTracker(true);
-    toast('İlerleme sıfırlandı');
-  });
   on(el.downloadPng, 'click', exportPng);
   on(el.downloadSvg, 'click', exportSvg);
   on(el.printBtn, 'click', () => window.print());
@@ -2100,10 +2432,8 @@
 
   // Klavye
   on(document, 'keydown', (e) => {
-    if (knitIsOpen()) {
-      if (e.key === 'Escape') { e.preventDefault(); closeKnit(false); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1); }
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1); }
+    if (trDlgOpen()) {
+      if (e.key === 'Escape') { e.preventDefault(); closeTrDlg(); }
       return;
     }
     if (editIsOpen()) {
@@ -2131,8 +2461,9 @@
       return;
     }
     if (e.altKey) return;
-    if (e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1, true); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1, true); }
+    if (state.tr.on && e.key === 'ArrowUp') { e.preventDefault(); trArrow(true); }
+    else if (state.tr.on && e.key === 'ArrowDown') { e.preventDefault(); trArrow(false); }
+    else if (k === 'h') setTool('hand');
     else if (k === 'b') setTool(state.tool === 'pen' ? null : 'pen');
     else if (k === 'g') setTool(state.tool === 'fill' ? null : 'fill');
     else if (k === 'i') setTool(state.tool === 'pick' ? null : 'pick');
@@ -2141,7 +2472,6 @@
   /* ---------- Başlangıç ---------- */
   setTool(null);
   updateHeightOut();
-  updateProgress();
   placeSettings(el.settingsSlotWizard);
   refreshSaved();
 })();
