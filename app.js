@@ -695,18 +695,39 @@
       }
     }
     if (opt.grid || filet) {
-      // Çizgiler dolu dikdörtgen olarak, tam piksel genişliğinde çizilir (keskin görünür)
-      const px = 1 / (opt.dpr || 1), gw = W * cell, gh = H * cell;
-      if (cell >= 5) {
-        ctx.fillStyle = filet ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.2)';
-        for (let x = 0; x <= W; x++) ctx.fillRect(x0 + x * cell, y0, px, gh);
-        for (let y = 0; y <= H; y++) ctx.fillRect(x0, y0 + y * cell, gw, px);
-      }
-      // Her 10. çizgi (sağ-alt köşeden sayılır)
+      // Çizgiler dolu dikdörtgen olarak, tam piksel genişliğinde çizilir (keskin görünür).
+      // Koyu hücreler arasındaki çizgi beyaz, diğerleri koyu çizilir: siyah alanda da ızgara görünür.
+      const px = 1 / (opt.dpr || 1);
+      const lumP = palette.map((c) => lum(c));
+      const dk = (x, y) => {
+        if (x < 0 || y < 0 || x >= W || y >= H) return null;
+        const v = grid[y * W + x];
+        if (filet && v === empty) return false;
+        return lumP[v] < 110;
+      };
+      // Kenarın iki yanındaki (var olan) hücrelerin hepsi koyuysa true
+      const darkEdge = (a, b) => (a !== false && b !== false) && (a === true || b === true);
       const bw = Math.max(2 * px, Math.round(1.5 / px) * px);
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      for (let x = 0; x <= W; x++) if ((W - x) % 10 === 0 || x === 0 || x === W) ctx.fillRect(x0 + x * cell - (x === W ? bw - px : 0), y0, bw, gh);
-      for (let y = 0; y <= H; y++) if ((H - y) % 10 === 0 || y === 0 || y === H) ctx.fillRect(x0, y0 + y * cell - (y === H ? bw - px : 0), gw, bw);
+      const boldX = (x) => (W - x) % 10 === 0 || x === 0 || x === W;
+      const boldY = (y) => (H - y) % 10 === 0 || y === 0 || y === H;
+      const vx = (x, w) => x0 + x * cell - (x === W ? w - px : 0);
+      const hy = (y, w) => y0 + y * cell - (y === H ? w - px : 0);
+      const ex0 = R.x0, ex1 = Math.min(W, R.x1), ey0 = R.y0, ey1 = Math.min(H, R.y1);
+      const pass = (light, bold) => {
+        ctx.fillStyle = light ? (bold ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.5)')
+          : bold ? 'rgba(0,0,0,0.65)' : (filet ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.2)');
+        const w = bold ? bw : px;
+        for (let x = ex0; x <= ex1; x++) {
+          if (bold !== boldX(x)) continue;
+          for (let y = ey0; y < ey1; y++) if (darkEdge(dk(x - 1, y), dk(x, y)) === light) ctx.fillRect(vx(x, w), y0 + y * cell, w, cell);
+        }
+        for (let y = ey0; y <= ey1; y++) {
+          if (bold !== boldY(y)) continue;
+          for (let x = ex0; x < ex1; x++) if (darkEdge(dk(x, y - 1), dk(x, y)) === light) ctx.fillRect(x0 + x * cell, hy(y, w), cell, w);
+        }
+      };
+      if (cell >= 5) { pass(false, false); pass(true, false); }
+      pass(false, true); pass(true, true);
     }
     // Sıra takibi: karartma ve çerçeve
     if (opt.overlay && state.tr.on && stepCount()) drawTrack(ctx, x0, y0, cell, R);
@@ -1412,17 +1433,33 @@
       }
       out.push('</g>');
     }
-    let thin = '', thick = '';
+    // Koyu hücreler arasındaki çizgiler beyaz (ekrandaki gibi)
+    const lumS = palette.map((c) => lum(c)), filetS = isFilet(), emptyS = emptyIdx();
+    const dkS = (x, y) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return null;
+      const v = grid[y * W + x];
+      return (filetS && v === emptyS) ? false : lumS[v] < 110;
+    };
+    const darkE = (a, b) => (a !== false && b !== false) && (a === true || b === true);
+    const P = { dt: '', dT: '', lt: '', lT: '' };
     for (let x = 0; x <= W; x++) {
-      const seg = 'M' + (ox + x * cell) + ' ' + oy + 'V' + (oy + H * cell);
-      if ((W - x) % 10 === 0 || x === 0) thick += seg; else thin += seg;
+      const bold = (W - x) % 10 === 0 || x === 0 || x === W;
+      for (let y = 0; y < H; y++) {
+        const seg = 'M' + (ox + x * cell) + ' ' + (oy + y * cell) + 'v' + cell;
+        P[(darkE(dkS(x - 1, y), dkS(x, y)) ? 'l' : 'd') + (bold ? 'T' : 't')] += seg;
+      }
     }
     for (let y = 0; y <= H; y++) {
-      const seg = 'M' + ox + ' ' + (oy + y * cell) + 'H' + (ox + W * cell);
-      if ((H - y) % 10 === 0 || y === 0) thick += seg; else thin += seg;
+      const bold = (H - y) % 10 === 0 || y === 0 || y === H;
+      for (let x = 0; x < W; x++) {
+        const seg = 'M' + (ox + x * cell) + ' ' + (oy + y * cell) + 'h' + cell;
+        P[(darkE(dkS(x, y - 1), dkS(x, y)) ? 'l' : 'd') + (bold ? 'T' : 't')] += seg;
+      }
     }
-    out.push('<path d="' + thin + '" stroke="#000" stroke-opacity="0.2" stroke-width="1" fill="none"/>');
-    out.push('<path d="' + thick + '" stroke="#000" stroke-opacity="0.65" stroke-width="1.5" fill="none"/>');
+    if (P.dt) out.push('<path d="' + P.dt + '" stroke="#000" stroke-opacity="0.2" stroke-width="1" fill="none"/>');
+    if (P.lt) out.push('<path d="' + P.lt + '" stroke="#fff" stroke-opacity="0.5" stroke-width="1" fill="none"/>');
+    if (P.dT) out.push('<path d="' + P.dT + '" stroke="#000" stroke-opacity="0.65" stroke-width="1.5" fill="none"/>');
+    if (P.lT) out.push('<path d="' + P.lT + '" stroke="#fff" stroke-opacity="0.9" stroke-width="1.5" fill="none"/>');
     // Sıra ve sütun numaraları
     out.push('<g font-size="' + g.font + '" fill="#555" dominant-baseline="central">');
     for (let r = 1; r <= H; r++) {
