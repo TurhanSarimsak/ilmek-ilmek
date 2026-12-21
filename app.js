@@ -647,6 +647,7 @@
     let all = null;
     try { all = JSON.parse(localStorage.getItem(STORE_TRACK) || 'null'); } catch (e) { all = null; }
     trApplyData(all && all[trKey()]);
+    state.trLastKey = trKey();
   }
   function saveTr() {
     if (!state.grid) return;
@@ -654,6 +655,7 @@
       const all = JSON.parse(localStorage.getItem(STORE_TRACK) || '{}') || {};
       delete all[trKey()];
       all[trKey()] = trData();
+      state.trLastKey = trKey();
       const keys = Object.keys(all);
       while (keys.length > 30) delete all[keys.shift()];
       localStorage.setItem(STORE_TRACK, JSON.stringify(all));
@@ -2031,7 +2033,20 @@
   on(el.backdrop, 'click', closeDrawers);
   on(el.exportBtn, 'click', (e) => { e.stopPropagation(); toggleMenu(); });
   on(el.exportMenu, 'click', (e) => { if (e.target.closest('button')) toggleMenu(false); });
-  on(el.chartTitle, 'change', () => { if (!el.chartTitle.value.trim()) el.chartTitle.value = 'Adsız şema'; });
+  // Şema adı değişince takip konumu yeni ada taşınır (eski adla kayıt silinir)
+  function renameTr() {
+    if (!state.grid) return;
+    const old = state.trLastKey;
+    saveTr();
+    if (old && old !== trKey()) {
+      try {
+        const all = JSON.parse(localStorage.getItem(STORE_TRACK) || '{}') || {};
+        delete all[old]; localStorage.setItem(STORE_TRACK, JSON.stringify(all));
+      } catch (e) { /* yok say */ }
+    }
+  }
+  on(el.chartTitle, 'input', renameTr);
+  on(el.chartTitle, 'change', () => { if (!el.chartTitle.value.trim()) el.chartTitle.value = 'Adsız şema'; renameTr(); });
   on(el.chartTitle, 'keydown', (e) => { if (e.key === 'Enter') el.chartTitle.blur(); });
   if (mq.addEventListener) mq.addEventListener('change', () => { closeDrawers(); document.body.classList.remove('nav-open'); });
   if (mqCompact.addEventListener) mqCompact.addEventListener('change', closeDrawers);
