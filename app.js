@@ -8,19 +8,19 @@
   /* ---------- Yardımcılar ---------- */
   const $ = (id) => document.getElementById(id);
   const el = {};
-  ['dropZone', 'fileInput', 'previewImg', 'widthInput', 'heightInput', 'lockRatio', 'fitMode', 'fitWrap', 'heightOut', 'colorsInput', 'colorsOut',
+['dropZone', 'fileInput', 'previewImg', 'photoPicked', 'widthInput', 'heightInput', 'lockRatio', 'fitMode', 'fitWrap', 'sizeNote', 'colorsInput', 'colorsOut',
     'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput',
-    'stitchType', 'generateBtn', 'zoomIn', 'zoomOut', 'downloadPng', 'downloadSvg', 'printBtn',
-    'saveProject', 'loadProject', 'exportJson', 'importJson', 'importFile', 'resetProgress',
-    'emptyState', 'chartWrap', 'chartCanvas', 'stats', 'estimates', 'legend', 'instructions',
-    'progressBar', 'progressFill', 'progressText', 'toast',
-    'toolbar', 'undoBtn', 'redoBtn', 'flipH', 'flipV', 'denoise', 'currentSwatch', 'currentName',
-    'tracker', 'trackPrev', 'trackNext', 'trackDone', 'trackLabel', 'trackDir', 'trackText',
-    'blankW', 'blankH', 'blankBtn', 'templateGrid', 'newColorInput', 'addColor', 'mergeColor',
-    'fitBtn', 'zoomInM', 'zoomOutM', 'fitBtnM', 'progressFill2', 'progressText2', 'knitBtn',
+    'stitchType', 'generateBtn', 'zoomIn', 'zoomOut', 'fitBtn', 'downloadPng', 'downloadSvg', 'printBtn',
+    'saveProject', 'exportJson', 'importFile', 'resetProgress', 'exportBtn', 'exportMenu',
+    'chartWrap', 'chartCanvas', 'stats', 'legend', 'instructions',
+    'progressFill', 'progressText', 'toast', 'undoBtn', 'redoBtn', 'currentSwatch', 'currentName',
+    'tracker', 'trackPrev', 'trackNext', 'trackDone', 'trackLabel', 'trackDir', 'trackText', 'knitBtn',
+    'blankW', 'blankH', 'blankBtn', 'blankNote',
+    'startView', 'editorView', 'sideNav', 'navToggle', 'topTitle', 'topUpload', 'crumbCurrent', 'projectsList',
+    'tileSaved', 'tileSavedDesc', 'tileCurrent', 'settingsForm', 'settingsSlotWizard', 'settingsSlotEditor',
+    'wizPreview', 'wizStats', 'backBtn', 'chartTitle', 'toggleLeft', 'toggleRight', 'backdrop',
     'knit', 'knitClose', 'knitTitle', 'knitDir', 'knitFill', 'knitStrip', 'knitCanvas', 'knitSum', 'knitRuns', 'knitPrev', 'knitDone'
   ].forEach((id) => { el[id] = $(id); });
-
   const on = (node, ev, fn, opts) => { if (node) node.addEventListener(ev, fn, opts); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const num = (node, def) => { const v = node ? parseFloat(node.value) : NaN; return isNaN(v) ? def : v; };
@@ -58,7 +58,6 @@
   const STORE_DONE = 'ilmek-ilmek-ilerleme';
   const STORE_PROJECT = 'ilmek-ilmek-proje';
   const UNDO_LIMIT = 50;
-  const MAX_COLORS = 64;
   const HIGHLIGHT = '#D6336C';
 
   const COLOR_NAMES = [
@@ -72,110 +71,6 @@
     ['Ten', 240, 200, 170], ['Zeytin', 110, 115, 40]
   ];
 
-  /* Hazır desenler: her karakter bir renge karşılık gelir */
-  const TEMPLATES = {
-    kalp: {
-      colors: { '.': [255, 255, 255], X: [210, 30, 40], w: [250, 200, 215] },
-      map: [
-        '...............',
-        '...............',
-        '..XXX.....XXX..',
-        '.XXwXX...XXXXX.',
-        'XXwXXXX.XXXXXXX',
-        'XXwXXXXXXXXXXXX',
-        'XXXXXXXXXXXXXXX',
-        '.XXXXXXXXXXXXX.',
-        '..XXXXXXXXXXX..',
-        '...XXXXXXXXX...',
-        '....XXXXXXX....',
-        '.....XXXXX.....',
-        '......XXX......',
-        '.......X.......',
-        '...............'
-      ]
-    },
-    yildiz: {
-      colors: { '.': [25, 35, 90], Y: [250, 220, 40] },
-      map: [
-        '.......Y.......',
-        '.......Y.......',
-        '......YYY......',
-        '......YYY......',
-        '.....YYYYY.....',
-        'YYYYYYYYYYYYYYY',
-        '.YYYYYYYYYYYYY.',
-        '..YYYYYYYYYYY..',
-        '...YYYYYYYYY...',
-        '...YYYYYYYYY...',
-        '..YYYYY.YYYYY..',
-        '..YYYY...YYYY..',
-        '.YYY.......YYY.',
-        '.YY.........YY.',
-        '...............'
-      ]
-    },
-    gulen: {
-      colors: { '.': [255, 255, 255], Y: [250, 220, 40], K: [20, 20, 20] },
-      map: [
-        '.....YYYYY.....',
-        '...YYYYYYYYY...',
-        '..YYYYYYYYYYY..',
-        '.YYYYYYYYYYYYY.',
-        '.YYYKKYYYKKYYY.',
-        'YYYYKKYYYKKYYYY',
-        'YYYYYYYYYYYYYYY',
-        'YYYYYYYYYYYYYYY',
-        'YYKYYYYYYYYYKYY',
-        '.YYKYYYYYYYKYY.',
-        '.YYYKKYYYKKYYY.',
-        '..YYYYKKKYYYY..',
-        '...YYYYYYYYY...',
-        '.....YYYYY.....',
-        '...............'
-      ]
-    },
-    cicek: {
-      colors: { '.': [170, 230, 200], P: [240, 120, 170], Y: [250, 220, 40], G: [40, 150, 60] },
-      map: [
-        '.....PPPPP.....',
-        '....PPPPPPP....',
-        '..PPPPPYPPPPP..',
-        '.PPPPYYYYYPPPP.',
-        '.PPPYYYYYYYPPP.',
-        '..PPPYYYYYPPP..',
-        '....PPPYPPP....',
-        '.....PPPPP.....',
-        '.......G.......',
-        '...GG..G..GG...',
-        '..GGGG.G.GGGG..',
-        '...GGGGGGGGG...',
-        '.......G.......',
-        '.......G.......',
-        '.......G.......'
-      ]
-    },
-    kedi: {
-      colors: { '.': [250, 240, 210], G: [128, 128, 128], K: [20, 20, 20], P: [240, 120, 170] },
-      map: [
-        '.G...........G.',
-        '.GG.........GG.',
-        '.GPG.......GPG.',
-        '.GGGGGGGGGGGGG.',
-        'GGGGGGGGGGGGGGG',
-        'GGGKKGGGGGKKGGG',
-        'GGGKKGGGGGKKGGG',
-        'GGGGGGGGGGGGGGG',
-        'GGGGGGGPGGGGGGG',
-        '.GGGGGKGKGGGGG.',
-        '.GGGGGGGGGGGGG.',
-        '..GGGGGGGGGGG..',
-        '...GGGGGGGGG...',
-        '.....GGGGG.....',
-        '...............'
-      ]
-    }
-  };
-
   /* ---------- Durum ---------- */
   const state = {
     img: null,
@@ -188,14 +83,13 @@
     cur: 0,              // takip edilen sıra / çapraz
     selected: 0,
     tool: null,          // 'pen' | 'fill' | 'pick' | null
-    mergeFrom: null,
     undo: [], redo: [],
     edited: false,
     warnedEdit: false,
     layout: { m: 0, cell: 14 },
     painting: false,
     strokeChanged: false,
-    needFit: false       // mobilde ilk gösterimde genişliğe sığdır
+    view: 'start'
   };
 
   const mq = window.matchMedia ? window.matchMedia('screen and (max-width: 768px)') : { matches: false };
@@ -242,10 +136,11 @@
     el.widthInput.value = clamp(Math.round(H / ((state.img.height / state.img.width) * ROWS_FACTOR[stitch()])), 10, 200);
   }
   function updateHeightOut() {
-    const { H } = gridSize();
-    if (el.heightOut) {
-      const h = H || (state.grid ? state.H : 0);
-      el.heightOut.textContent = h ? 'Yükseklik: ' + h + ' sıra' : 'Yükseklik: —';
+    const { W, H } = gridSize();
+    if (el.sizeNote) {
+      const sz = SIZE_CM[stitch()];
+      el.sizeNote.textContent = H ? W + ' ilmek × ' + H + ' sıra · toplam ' + fmt(W * H) + ' ilmek · yaklaşık ' +
+        Math.round(W * sz[0]) + ' × ' + Math.round(H * sz[1]) + ' cm' : '';
     }
     if (el.heightInput && locked() && H && document.activeElement !== el.heightInput) el.heightInput.value = H;
     if (el.fitWrap) el.fitWrap.hidden = locked();
@@ -272,10 +167,15 @@
       state.img = img;
       state.src = shrinkToDataUrl(img, 400);
       if (el.previewImg) { el.previewImg.src = url; el.previewImg.hidden = false; }
+      if (el.photoPicked) el.photoPicked.hidden = false;
+      state.edited = false; state.warnedEdit = false;
+      if (el.chartTitle) el.chartTitle.value = titleFromFile(file.name);
+      document.body.classList.add('has-photo');
       updateHeightOut();
       generate();
-      chartReady();
-      toast('Fotoğraf yüklendi, şema hazır');
+      state.undo = []; state.redo = [];
+      if (isEditor()) { updateToolbar(); toast('Yeni fotoğraf yüklendi'); }
+      else { showStep('settings'); toast('Fotoğraf yüklendi, ayarları seç'); }
     };
     img.onerror = () => toast('Bu görsel açılamadı, başka bir dosya dene');
     img.src = url;
@@ -492,7 +392,6 @@
     if (state.grid && state.edited) pushUndo();
     state.edited = false;
     const { W, H } = gridSize();
-    if (W !== state.W && isMobile()) state.needFit = true;
     const n = W * H;
     const px = adjust(sampleImage(W, H), n);
     const k = isFilet() ? 2 : clamp(Math.round(num(el.colorsInput, 8)), 2, 24);
@@ -506,13 +405,15 @@
     state.cur = firstUndone();
     showChart();
     renderAll();
+    drawPreview();
   }
 
   // Fotoğrafsız şema yükle (boş, hazır desen)
   function loadGrid(W, H, grid, pal, selected) {
     if (state.grid) pushUndo();
     state.img = null; state.src = null;
-    if (el.previewImg) el.previewImg.hidden = true;
+    if (el.photoPicked) el.photoPicked.hidden = true;
+    document.body.classList.remove('has-photo');
     state.W = W; state.H = H; state.grid = grid;
     setPalette(pal); recount();
     state.selected = clamp(selected || 0, 0, state.palette.length - 1);
@@ -527,30 +428,14 @@
     const W = clamp(Math.round(num(el.blankW, 30)), 5, 200);
     const H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
     loadGrid(W, H, new Uint8Array(W * H), [{ r: 255, g: 255, b: 255 }, { r: 20, g: 20, b: 20 }], 1);
+    if (el.chartTitle) el.chartTitle.value = 'Adsız şema';
+    enterEditor(true);
     setTool('pen');
-    chartReady();
     toast(W + ' × ' + H + ' boş şema hazır, kalemle çizmeye başla');
   }
 
-  function loadTemplate(key) {
-    const t = TEMPLATES[key];
-    if (!t) return;
-    const H = t.map.length, W = Math.max(...t.map.map((r) => r.length));
-    const chars = Object.keys(t.colors), grid = new Uint8Array(W * H);
-    t.map.forEach((row, y) => {
-      for (let x = 0; x < W; x++) grid[y * W + x] = Math.max(0, chars.indexOf(row[x] || '.'));
-    });
-    const pal = chars.map((ch) => ({ r: t.colors[ch][0], g: t.colors[ch][1], b: t.colors[ch][2] }));
-    loadGrid(W, H, grid, pal, chars.length > 1 ? 1 : 0);
-    chartReady();
-    toast('Desen yüklendi. İstersen kalemle değiştir.');
-  }
-
   function showChart() {
-    if (el.emptyState) el.emptyState.hidden = true;
-    if (el.chartWrap) el.chartWrap.hidden = false;
-    if (el.toolbar) el.toolbar.hidden = false;
-    if (el.tracker) el.tracker.hidden = false;
+    if (el.tileCurrent) el.tileCurrent.hidden = false;
   }
 
   function renderAll() {
@@ -558,7 +443,6 @@
     renderLegend();
     renderInstructions();
     renderStats();
-    renderEstimates();
     updateToolbar();
     updateTracker(false);
   }
@@ -616,7 +500,7 @@
     if (isFilet()) return filetRuns(stepCells(s)).map((r) => r.n + (r.full ? ' dolu' : ' boş')).join(', ');
     return runs(stepCells(s)).map((r) => {
       const c = state.palette[r.c];
-      const dot = html ? '<span class="dot" style="display:inline-block;width:.7em;height:.7em;border-radius:50%;vertical-align:middle;margin:0 .2em;border:1px solid rgba(0,0,0,.25);background:' + c.hex + '"></span>' : '';
+      const dot = html ? '<span class="dot" style="background:' + c.hex + '"></span>' : '';
       return dot + r.n + ' ' + c.sym;
     }).join(', ');
   }
@@ -745,13 +629,12 @@
     const filet = isFilet(), empty = emptyIdx();
     el.legend.innerHTML = state.palette.map((c, i) => {
       const role = filet ? (i === empty ? ' · boş' : ' · dolu') : '';
-      const cls = 'legend-item' + (i === state.selected ? ' active' : '') + (i === state.mergeFrom ? ' merging' : '');
+      const cls = 'legend-item' + (i === state.selected ? ' active' : '');
       return '<div class="' + cls + '" data-i="' + i + '" title="Boyama rengi olarak seç">' +
-        '<span class="swatch" style="background:' + c.hex + '"></span>' +
         '<input type="color" class="legend-color" data-i="' + i + '" value="' + c.hex.toLowerCase() + '" title="Rengi değiştir" aria-label="' + esc(c.name) + ' rengini değiştir">' +
-        '<span class="sym">' + c.sym + '</span>' +
-        '<span class="name">' + esc(c.name) + role + ' <small>' + c.hex + '</small></span>' +
-        '<span class="count">' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m</span></div>';
+        '<span class="sym">' + (filet ? '' : c.sym) + '</span>' +
+        '<span class="meta"><span class="name">' + esc(c.name) + role + '</span>' +
+        '<span class="count">' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m</span></span></div>';
     }).join('');
   }
 
@@ -769,52 +652,6 @@
     decorate(c, i, c.count);
     state.edited = true;
     renderAll();
-  }
-
-  function addColor() {
-    if (!state.grid) { toast('Önce bir şema oluştur'); return; }
-    if (state.palette.length >= MAX_COLORS) { toast('En fazla ' + MAX_COLORS + ' renk ekleyebilirsin'); return; }
-    const v = (el.newColorInput && el.newColorInput.value) || '#e8a0b4';
-    pushUndo();
-    const c = parseHex(v);
-    state.palette.push(decorate(c, state.palette.length, 0));
-    state.selected = state.palette.length - 1;
-    if (!state.tool) setTool('pen');
-    renderAll();
-    toast(c.name + ' eklendi, kalemle boyayabilirsin');
-  }
-
-  function startMerge() {
-    if (!state.grid) return;
-    if (state.palette.length < 2) { toast('Birleştirmek için en az iki renk gerekli'); return; }
-    if (state.mergeFrom !== null) { cancelMerge(); return; }
-    state.mergeFrom = state.selected;
-    if (el.mergeColor) el.mergeColor.classList.add('active');
-    document.body.classList.add('merge-mode');
-    renderLegend();
-    toast(state.palette[state.selected].name + ' hangi renge katılsın? Listeden seç (vazgeçmek için Esc)');
-  }
-  function cancelMerge() {
-    state.mergeFrom = null;
-    if (el.mergeColor) el.mergeColor.classList.remove('active');
-    document.body.classList.remove('merge-mode');
-    renderLegend();
-  }
-  function mergeInto(target) {
-    const from = state.mergeFrom;
-    cancelMerge();
-    if (from === null || from === target) return;
-    pushUndo();
-    const g = state.grid, fromName = state.palette[from].name, toName = state.palette[target].name;
-    for (let i = 0; i < g.length; i++) {
-      if (g[i] === from) g[i] = target;
-      if (g[i] > from) g[i]--;
-    }
-    state.palette.splice(from, 1);
-    setPalette(state.palette);
-    state.selected = target > from ? target - 1 : target;
-    afterEdit();
-    toast(fromName + ', ' + toName + ' ile birleştirildi');
   }
 
   /* ---------- Talimatlar ---------- */
@@ -852,8 +689,8 @@
     }
     const done = state.done.size, pct = total ? Math.round(done / total * 100) : 0;
     const txt = done + ' / ' + total + (isC2C() ? ' çapraz' : ' sıra') + ' tamamlandı (%' + pct + ')';
-    [el.progressFill, el.progressFill2, el.knitFill].forEach((f) => { if (f) f.style.width = pct + '%'; });
-    [el.progressText, el.progressText2].forEach((t) => { if (t) t.textContent = txt; });
+    [el.progressFill, el.knitFill].forEach((f) => { if (f) f.style.width = pct + '%'; });
+    if (el.progressText) el.progressText.textContent = txt;
   }
 
   /* ---------- Sıra takipçisi ---------- */
@@ -862,9 +699,9 @@
     const total = stepCount(), s = state.cur, word = isC2C() ? 'çapraz' : 'sıra';
     if (el.trackLabel) el.trackLabel.textContent = (isC2C() ? 'Çapraz ' : 'Sıra ') + (s + 1) + ' / ' + total;
     if (el.trackDir) el.trackDir.textContent = stepDir(s) + (state.done.has(s) ? ' · bitti' : '');
-    if (el.trackText) el.trackText.textContent = stepText(s, false);
-    if (el.trackPrev) { el.trackPrev.textContent = '◀ Önceki ' + word; el.trackPrev.disabled = s <= 0; }
-    if (el.trackNext) { el.trackNext.textContent = 'Sonraki ' + word + ' ▶'; el.trackNext.disabled = s >= total - 1; }
+    if (el.trackText) el.trackText.innerHTML = stepText(s, true);
+    if (el.trackPrev) { el.trackPrev.textContent = 'Önceki ' + word; el.trackPrev.disabled = s <= 0; }
+    if (el.trackNext) { el.trackNext.textContent = 'Sonraki ' + word; el.trackNext.disabled = s >= total - 1; }
     updateProgress();
     if (scroll) scrollListTo(s);
     renderKnit();
@@ -902,46 +739,35 @@
   function renderStats() {
     if (!el.stats || !state.grid) return;
     const total = state.W * state.H;
-    el.stats.textContent = state.W + ' × ' + state.H + ' ilmek · ' + fmt(total) + ' ilmek · ' +
-      state.palette.length + ' renk · ~' + meters(total) + ' m iplik (' + STITCH_NAMES[stitch()] + ')';
-  }
-
-  function estimates() {
-    const total = stepCount();
-    let changes = 0, starts = 0, maxBob = 0, prev = new Set();
-    for (let s = 0; s < total; s++) {
-      const r = runs(stepCells(s)), cur = new Set();
-      changes += r.length - 1;
-      r.forEach((run) => {
-        // Önceki sırada bu renk yoksa yeni bir iplik parçası başlar
-        if (!prev.has(run.c) && !cur.has(run.c)) starts++;
-        cur.add(run.c);
-      });
-      maxBob = Math.max(maxBob, cur.size);
-      prev = cur;
-    }
-    return { changes, ends: starts * 2, maxBob };
-  }
-
-  function renderEstimates() {
-    if (!el.estimates || !state.grid) return;
     const sz = SIZE_CM[stitch()];
-    const size = Math.round(state.W * sz[0]) + ' × ' + Math.round(state.H * sz[1]) + ' cm';
-    let rows;
-    if (isFilet()) {
-      const empty = emptyIdx();
-      const full = state.grid.reduce((a, v) => a + (v !== empty ? 1 : 0), 0);
-      rows = [['Dolu kare', fmt(full)], ['Boş kare', fmt(state.grid.length - full)], ['Tahmini ölçü', size]];
-    } else {
-      const e = estimates();
-      rows = [
-        ['Renk değişimi', fmt(e.changes)],
-        ['Gizlenecek uç (yakl.)', fmt(e.ends)],
-        ['Aynı anda en çok yumak', String(e.maxBob)],
-        ['Tahmini ölçü', size]
-      ];
+    el.stats.textContent = state.W + ' × ' + state.H + ' (yaklaşık ' + Math.round(state.W * sz[0]) + ' × ' + Math.round(state.H * sz[1]) + ' cm) · ' +
+      fmt(total) + ' ilmek · ' + state.palette.length + ' renk · ~' + meters(total) + ' m iplik';
+  }
+
+  // Sihirbazdaki küçük önizleme
+  function drawPreview() {
+    const cv = el.wizPreview;
+    if (!cv || !state.grid) return;
+    const box = cv.parentElement, maxW = Math.max(120, (box.clientWidth || 360) - 28), maxH = 300;
+    const cell = Math.max(1, Math.min(maxW / state.W, maxH / state.H, 16));
+    const w = Math.round(state.W * cell), h = Math.round(state.H * cell);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const empty = emptyIdx(), cc = Math.ceil(cell);
+    for (let y = 0; y < state.H; y++) for (let x = 0; x < state.W; x++) {
+      ctx.fillStyle = cellFill(state.grid[y * state.W + x], empty);
+      ctx.fillRect(Math.floor(x * cell), Math.floor(y * cell), cc, cc);
     }
-    el.estimates.innerHTML = rows.map((r) => '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>').join('');
+    if (cell >= 5) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let x = 0; x <= state.W; x++) { ctx.moveTo(Math.floor(x * cell) + 0.5, 0); ctx.lineTo(Math.floor(x * cell) + 0.5, h); }
+      for (let y = 0; y <= state.H; y++) { ctx.moveTo(0, Math.floor(y * cell) + 0.5); ctx.lineTo(w, Math.floor(y * cell) + 0.5); }
+      ctx.stroke();
+    }
+    if (el.wizStats) el.wizStats.textContent = state.W + ' × ' + state.H + ' ilmek · ' + state.palette.length + ' renk · ' + STITCH_NAMES[stitch()] + ' · ~' + meters(state.W * state.H) + ' m iplik';
   }
 
   /* ---------- Araçlar ---------- */
@@ -1006,46 +832,6 @@
     return true;
   }
 
-  function flip(horizontal) {
-    if (!state.grid) return;
-    pushUndo();
-    const { W, H, grid } = state, out = new Uint8Array(grid.length);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      out[y * W + x] = horizontal ? grid[y * W + (W - 1 - x)] : grid[(H - 1 - y) * W + x];
-    }
-    state.grid = out;
-    afterEdit();
-  }
-
-  // Dört komşusundan hiçbiri kendi renginde olmayan tek ilmekleri, çevredeki en yaygın renge çevir
-  function denoise() {
-    if (!state.grid) return;
-    const { W, H, grid } = state, out = grid.slice(), tally = new Uint32Array(state.palette.length);
-    let changed = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const v = grid[y * W + x];
-      let alone = true;
-      tally.fill(0);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const xx = x + dx, yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-        const n = grid[yy * W + xx];
-        tally[n]++;
-        if (n === v && (!dx || !dy)) alone = false;
-      }
-      if (!alone) continue;
-      let best = v, bc = 0;
-      for (let c = 0; c < tally.length; c++) if (tally[c] > bc) { bc = tally[c]; best = c; }
-      if (best !== v) { out[y * W + x] = best; changed++; }
-    }
-    if (!changed) { toast('Temizlenecek tek ilmek bulunamadı'); return; }
-    pushUndo();
-    state.grid = out;
-    afterEdit();
-    toast(changed + ' tek ilmek temizlendi');
-  }
-
   /* ---------- PNG dışa aktarma ---------- */
   function exportPng() {
     if (!state.grid) { toast('Önce bir şema oluştur'); return; }
@@ -1062,7 +848,7 @@
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#222'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.font = 'bold 28px system-ui, sans-serif';
-    ctx.fillText('İlmek İlmek Şeması', pad, 42);
+    ctx.fillText(chartName(), pad, 42);
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#666';
     ctx.fillText(subtitle(), pad, 62);
     drawChart(ctx, Math.round((width - g.w) / 2), titleH, cell, { numbers: true, symbols: true, grid: true, overlay: false });
@@ -1079,10 +865,10 @@
       ctx.fillText(r.label, x + 28, y);
     });
     ctx.textAlign = 'center'; ctx.fillStyle = '#999'; ctx.font = 'italic 13px system-ui, sans-serif';
-    ctx.fillText('Made by Turhan Sarımsak', width / 2, height - 22);
+    ctx.fillText(CREDIT, width / 2, height - 22);
     cv.toBlob((blob) => {
       if (!blob) { toast('PNG oluşturulamadı'); return; }
-      download(blob, 'ilmek-sema.png');
+      download(blob, fileBase() + '.png');
       toast('Şema PNG olarak indirildi');
     }, 'image/png');
   }
@@ -1114,7 +900,7 @@
     const out = [];
     out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" font-family="system-ui, sans-serif">');
     out.push('<rect width="100%" height="100%" fill="#fff"/>');
-    out.push('<text x="' + pad + '" y="42" font-size="28" font-weight="bold" fill="#222">İlmek İlmek Şeması</text>');
+    out.push('<text x="' + pad + '" y="42" font-size="28" font-weight="bold" fill="#222">' + esc(chartName()) + '</text>');
     out.push('<text x="' + pad + '" y="62" font-size="14" fill="#666">' + esc(subtitle()) + '</text>');
     // Hücreler: aynı renkli yatay parçalar tek dikdörtgen
     out.push('<g shape-rendering="crispEdges">');
@@ -1169,9 +955,9 @@
       if (r.sym) out.push('<text x="' + (x + 10) + '" y="' + (y + 1) + '" font-size="12" font-weight="bold" fill="' + r.ink + '" text-anchor="middle" dominant-baseline="central">' + r.sym + '</text>');
       out.push('<text x="' + (x + 28) + '" y="' + y + '" font-size="13" fill="#333" dominant-baseline="central">' + esc(r.label) + '</text>');
     });
-    out.push('<text x="' + (width / 2) + '" y="' + (height - 22) + '" font-size="13" font-style="italic" fill="#999" text-anchor="middle">Made by Turhan Sarımsak</text>');
+    out.push('<text x="' + (width / 2) + '" y="' + (height - 22) + '" font-size="13" font-style="italic" fill="#999" text-anchor="middle">' + CREDIT + '</text>');
     out.push('</svg>');
-    download(new Blob([out.join('\n')], { type: 'image/svg+xml;charset=utf-8' }), 'ilmek-sema.svg');
+    download(new Blob([out.join('\n')], { type: 'image/svg+xml;charset=utf-8' }), fileBase() + '.svg');
     toast('Şema SVG olarak indirildi');
   }
 
@@ -1183,7 +969,8 @@
     return {
       app: 'ilmek-ilmek', v: 2, W: state.W, H: state.H, grid: Array.from(state.grid),
       palette: state.palette.map((c) => ({ r: c.r, g: c.g, b: c.b })),
-      settings, done: [...state.done], cur: state.cur, cell: state.cell, src: state.src || null
+      settings, done: [...state.done], cur: state.cur, cell: state.cell, src: state.src || null,
+      title: chartName(), saved: Date.now()
     };
   }
   function applyProject(d) {
@@ -1194,7 +981,9 @@
       if (n.type === 'checkbox') n.checked = !!d.settings[k]; else n.value = d.settings[k];
     });
     state.img = null; state.src = d.src || null;
-    if (el.previewImg) el.previewImg.hidden = true;
+    if (el.photoPicked) el.photoPicked.hidden = true;
+    document.body.classList.remove('has-photo');
+    if (el.chartTitle) el.chartTitle.value = (d.title && String(d.title).slice(0, 60)) || 'Adsız şema';
     state.W = d.W; state.H = d.H; state.grid = Uint8Array.from(d.grid);
     setPalette(d.palette); recount();
     state.done = new Set(d.done || []);
@@ -1206,12 +995,14 @@
       const img = new Image();
       img.onload = () => {
         state.img = img;
-        if (el.previewImg) { el.previewImg.src = state.src; el.previewImg.hidden = false; }
+        if (el.previewImg) el.previewImg.src = state.src;
+        if (el.photoPicked) el.photoPicked.hidden = false;
+        document.body.classList.add('has-photo');
+        updateHeightOut();
       };
       img.src = state.src;
     }
     updateHeightOut();
-    if (el.heightOut) el.heightOut.textContent = 'Yükseklik: ' + state.H + ' sıra';
     saveDone();
     showChart(); renderAll();
     return true;
@@ -1219,7 +1010,7 @@
 
   function saveProject() {
     if (!state.grid) { toast('Kaydedilecek bir şema yok'); return; }
-    try { localStorage.setItem(STORE_PROJECT, JSON.stringify(projectData())); toast('Proje bu tarayıcıya kaydedildi'); }
+    try { localStorage.setItem(STORE_PROJECT, JSON.stringify(projectData())); toast('Proje bu tarayıcıya kaydedildi'); refreshSaved(); }
     catch (e) { toast('Kaydedilemedi: tarayıcı depolama alanı dolu. "Dosyaya kaydet"i dene.'); }
   }
   function loadProject() {
@@ -1227,12 +1018,12 @@
     try { d = JSON.parse(localStorage.getItem(STORE_PROJECT) || 'null'); } catch (e) { d = null; }
     if (!d) { toast('Kayıtlı proje bulunamadı'); return; }
     const ok = applyProject(d);
-    if (ok) chartReady();
+    if (ok) enterEditor(true);
     toast(ok ? 'Proje açıldı' : 'Kayıtlı proje bozuk görünüyor');
   }
   function exportJson() {
     if (!state.grid) { toast('Kaydedilecek bir şema yok'); return; }
-    download(new Blob([JSON.stringify(projectData())], { type: 'application/json' }), 'ilmek-proje.json');
+    download(new Blob([JSON.stringify(projectData())], { type: 'application/json' }), fileBase() + '.json');
     toast('Proje dosyası indirildi');
   }
   function importJson(file) {
@@ -1242,7 +1033,7 @@
       let d = null;
       try { d = JSON.parse(r.result); } catch (e) { /* aşağıda */ }
       const ok = applyProject(d);
-      if (ok) chartReady();
+      if (ok) enterEditor(true);
       toast(ok ? 'Proje dosyadan açıldı' : 'Bu dosya bir İlmek İlmek projesi değil');
     };
     r.onerror = () => toast('Dosya okunamadı');
@@ -1285,7 +1076,12 @@
     else if (state.grid) { loadDone(); state.cur = firstUndone(); renderAll(); }
   });
   ['symbolsInput', 'gridInput', 'numbersInput'].forEach((k) => on(el[k], 'change', renderChart));
-  on(el.generateBtn, 'click', () => { clearTimeout(debounceTimer); generate(); if (state.img && isMobile()) setTab('sema'); });
+  on(el.generateBtn, 'click', () => {
+    if (!state.img) { toast('Önce bir fotoğraf yükle'); showStep('photo'); return; }
+    clearTimeout(debounceTimer); generate();
+    state.undo = []; state.redo = [];
+    enterEditor(true);
+  });
 
   const zoom = (f) => {
     state.cell = clamp(Math.round(state.cell * f * 100) / 100, 4, 40);
@@ -1293,10 +1089,7 @@
   };
   on(el.zoomIn, 'click', () => zoom(1.25));
   on(el.zoomOut, 'click', () => zoom(1 / 1.25));
-  on(el.zoomInM, 'click', () => zoom(1.25));
-  on(el.zoomOutM, 'click', () => zoom(1 / 1.25));
-  on(el.fitBtn, 'click', () => fitZoom(false));
-  on(el.fitBtnM, 'click', () => fitZoom(false));
+  on(el.fitBtn, 'click', () => fitZoom());
 
   // Araç çubuğu
   document.querySelectorAll('.tool[data-tool]').forEach((b) => on(b, 'click', () => {
@@ -1304,9 +1097,6 @@
   }));
   on(el.undoBtn, 'click', undo);
   on(el.redoBtn, 'click', redo);
-  on(el.flipH, 'click', () => flip(true));
-  on(el.flipV, 'click', () => flip(false));
-  on(el.denoise, 'click', denoise);
 
   // Şema üzerinde tıklama
   // Tek dokunuş eylemi (kova, damlalık, sıra seçimi). Sayfa kaydırılmaz.
@@ -1353,13 +1143,9 @@
   const tDist = () => { const p = tList(); return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1; };
   const tMid = () => { const p = tList(); return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }; };
 
-  function panBy(dx, dy, page) {
+  function panBy(dx, dy) {
     const w = el.chartWrap;
-    const t0 = w.scrollTop;
-    w.scrollLeft += dx; w.scrollTop = t0 + dy;
-    // Şema kutusu sınıra dayandıysa parmak sayfayı kaydırsın
-    const rest = dy - (w.scrollTop - t0);
-    if (page && Math.abs(rest) > 0.5) window.scrollBy(0, rest);
+    w.scrollLeft += dx; w.scrollTop += dy;
   }
   function touchDown(e) {
     e.preventDefault();
@@ -1393,7 +1179,7 @@
     if (touch.mode === 'pinch') { if (!touch.raf) touch.raf = requestAnimationFrame(doPinch); return; }
     if (touch.mode === 'tap' && Math.hypot(e.clientX - touch.sx, e.clientY - touch.sy) > 8) touch.mode = 'pan';
     if (touch.mode === 'pan') {
-      panBy(touch.lx - e.clientX, touch.ly - e.clientY, true);
+      panBy(touch.lx - e.clientX, touch.ly - e.clientY);
       touch.lx = e.clientX; touch.ly = e.clientY;
     }
   }
@@ -1401,7 +1187,7 @@
     touch.raf = 0;
     if (touch.mode !== 'pinch' || touch.pts.size < 2) return;
     const m = tMid(), w = el.chartWrap, cv = el.chartCanvas;
-    panBy(touch.lx - m.x, touch.ly - m.y, false);
+    panBy(touch.lx - m.x, touch.ly - m.y);
     touch.lx = m.x; touch.ly = m.y;
     const cell = clamp(Math.round(touch.c0 * tDist() / touch.d0 * 4) / 4, 4, 40);
     if (cell === state.cell) return;
@@ -1426,48 +1212,226 @@
   }
 
   /* ---------- Sığdır ---------- */
-  function fitZoom(toBottom) {
+  // Şemayı çalışma alanına (genişlik ve yükseklik) sığdır
+  function fitZoom() {
     const w = el.chartWrap;
-    if (!state.grid || !w) return;
+    if (!state.grid || !w || !w.clientWidth) return;
     const cs = getComputedStyle(w), numbers = checked(el.numbersInput, true);
-    // İki tur: kaydırma çubuğu kaybolursa genişlik değişir
-    for (let pass = 0; pass < 2; pass++) {
-      const cw = w.clientWidth;
-      const avail = cw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
-      if (avail <= 0) return;
-      let cell = 40;
-      while (cell > 4 && chartGeometry(cell, numbers).w > avail) cell -= 0.5;
-      state.cell = cell;
-      renderChart();
-      if (w.clientWidth === cw) break;
+    const aw = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+    const ah = w.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+    if (aw <= 0 || ah <= 0) return;
+    let cell = 40;
+    while (cell > 4) {
+      const g = chartGeometry(cell, numbers);
+      if (g.w <= aw && g.h <= ah) break;
+      cell -= 0.5;
     }
+    // Telefonda çok küçük kalmasın: genişliğe göre sığdır, dikeyde kaydırılabilir
+    if (isMobile() && cell < 8) {
+      let c2 = 40;
+      while (c2 > 4 && chartGeometry(c2, numbers).w > aw) c2 -= 0.5;
+      cell = Math.max(cell, Math.min(c2, 8));
+    }
+    state.cell = cell;
+    renderChart();
     w.scrollLeft = 0;
-    // 1. sıra en altta: örmeye alttan başlanır
-    if (toBottom) w.scrollTop = w.scrollHeight;
+    w.scrollTop = w.scrollHeight; // 1. sıra en altta
   }
 
-  /* ---------- Mobil sekmeler ---------- */
-  const TABS = ['foto', 'ayar', 'sema', 'talimat'];
-  function setTab(t) {
-    if (TABS.indexOf(t) < 0) return;
-    document.body.dataset.tab = t;
-    document.querySelectorAll('.tabbar [data-go]').forEach((b) => {
-      const a = b.dataset.go === t;
-      b.classList.toggle('active', a);
-      if (a) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    });
-    if (!isMobile()) return;
+  /* ---------- Görünümler: başlangıç sihirbazı ve düzenleyici ---------- */
+  const CREDIT = 'İlmek İlmek · Turhan Sarımsak tarafından yapıldı';
+  const STEP_NAMES = { start: 'Yeni şema', photo: 'Fotoğraftan', settings: 'Şema ayarları', blank: 'Boş şema' };
+  const PAGE_NAMES = { new: 'Yeni şema', projects: 'Projelerim', help: 'Nasıl kullanılır', about: 'Hakkında' };
+  const isEditor = () => state.view === 'editor';
+
+  function chartName() { return ((el.chartTitle && el.chartTitle.value) || '').trim() || 'Adsız şema'; }
+  function titleFromFile(name) {
+    const t = String(name || '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 60);
+    return t || 'Adsız şema';
+  }
+  function fileBase() {
+    const map = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'İ': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u' };
+    const s = chartName().replace(/[çğıİöşü]/gi, (c) => map[c] || map[c.toLowerCase()] || c).toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return s || 'ilmek-sema';
+  }
+
+  function savedProject() {
+    try { return JSON.parse(localStorage.getItem(STORE_PROJECT) || 'null'); } catch (e) { return null; }
+  }
+  function savedDesc(d) {
+    const date = d.saved ? new Date(d.saved).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    return d.W + ' × ' + d.H + ' · ' + d.palette.length + ' renk' + (date ? ' · ' + date : '');
+  }
+  function refreshSaved() {
+    const d = savedProject();
+    if (el.tileSaved) el.tileSaved.hidden = !d;
+    if (d && el.tileSavedDesc) el.tileSavedDesc.textContent = (d.title || 'Adsız şema') + ' · ' + savedDesc(d);
+    if (el.tileCurrent) el.tileCurrent.hidden = !state.grid;
+    if (currentPage === 'projects') renderProjects();
+  }
+  function renderProjects() {
+    const box = el.projectsList;
+    if (!box) return;
+    const d = savedProject();
+    if (!d || !Array.isArray(d.grid)) {
+      box.innerHTML = '<p class="muted" style="margin:0 0 14px">Henüz kaydedilmiş bir proje yok. Düzenleyicide "Kaydet" düğmesiyle şemanı bu tarayıcıya kaydedebilirsin.</p>' +
+        '<button type="button" class="btn btn-primary" data-page-go="new">Yeni şema oluştur</button>';
+      return;
+    }
+    box.innerHTML = '<div class="proj"><canvas id="projThumb" width="64" height="64"></canvas><div class="proj-info"><strong>' + esc(d.title || 'Adsız şema') +
+      '</strong><small>' + esc(savedDesc(d)) + '</small></div><button type="button" class="btn btn-primary" data-action="continue-saved">Aç</button></div>';
+    const cv = $('projThumb');
+    if (!cv) return;
+    const cell = Math.max(0.5, Math.min(64 / d.W, 64 / d.H)), ctx = cv.getContext('2d');
+    const ox = (64 - d.W * cell) / 2, oy = (64 - d.H * cell) / 2;
+    for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W; x++) {
+      const c = d.palette[d.grid[y * d.W + x]] || { r: 255, g: 255, b: 255 };
+      ctx.fillStyle = 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')';
+      ctx.fillRect(ox + x * cell, oy + y * cell, Math.ceil(cell), Math.ceil(cell));
+    }
+  }
+
+  let currentPage = 'new', currentStep = 'start';
+  function showPage(name) {
+    if (!PAGE_NAMES[name]) return;
+    currentPage = name;
+    document.querySelectorAll('.page').forEach((p) => { p.hidden = p.dataset.page !== name; });
+    document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
+    if (el.topTitle) el.topTitle.textContent = name === 'new' ? STEP_NAMES[currentStep] : PAGE_NAMES[name];
+    if (name === 'projects') renderProjects();
+    document.body.classList.remove('nav-open');
     window.scrollTo(0, 0);
-    if (t === 'sema' && state.needFit && state.grid) { state.needFit = false; fitZoom(true); }
   }
-  // Yeni şema geldiğinde (fotoğraf, boş şema, desen, proje)
-  function chartReady() {
-    if (!isMobile()) return;
-    state.needFit = true;
-    setTab('sema');
+  function showStep(name) {
+    if (!STEP_NAMES[name]) return;
+    if (name === 'settings' && !state.img) name = 'photo';
+    currentStep = name;
+    if (isEditor()) leaveEditor(true);
+    if (currentPage !== 'new') showPage('new');
+    document.querySelectorAll('.wstep').forEach((s) => { s.hidden = s.dataset.step !== name; });
+    if (el.crumbCurrent) el.crumbCurrent.textContent = STEP_NAMES[name];
+    if (el.topTitle) el.topTitle.textContent = STEP_NAMES[name];
+    if (name === 'start') refreshSaved();
+    if (name === 'settings') {
+      updateHeightOut();
+      requestAnimationFrame(drawPreview);
+    }
+    window.scrollTo(0, 0);
   }
-  document.querySelectorAll('[data-go]').forEach((b) => on(b, 'click', () => setTab(b.dataset.go)));
 
+  function placeSettings(slot) {
+    if (el.settingsForm && slot && el.settingsForm.parentElement !== slot) slot.appendChild(el.settingsForm);
+  }
+  function syncToggles() {
+    const b = document.body, m = isMobile();
+    if (el.toggleLeft) el.toggleLeft.setAttribute('aria-pressed', String(m ? b.classList.contains('drawer-left') : !b.classList.contains('left-collapsed')));
+    if (el.toggleRight) el.toggleRight.setAttribute('aria-pressed', String(m ? b.classList.contains('drawer-right') : !b.classList.contains('right-collapsed')));
+    if (el.backdrop) el.backdrop.hidden = !(m && (b.classList.contains('drawer-left') || b.classList.contains('drawer-right')));
+  }
+  function closeDrawers() {
+    document.body.classList.remove('drawer-left', 'drawer-right');
+    syncToggles();
+  }
+  function togglePanel(side) {
+    const b = document.body;
+    if (isMobile()) {
+      const open = b.classList.contains('drawer-' + side);
+      b.classList.remove('drawer-left', 'drawer-right');
+      if (!open) b.classList.add('drawer-' + side);
+    } else {
+      b.classList.toggle(side + '-collapsed');
+    }
+    syncToggles();
+  }
+  function enterEditor(fresh) {
+    if (!state.grid) return;
+    state.view = 'editor';
+    document.body.classList.remove('view-start', 'nav-open');
+    document.body.classList.add('view-editor');
+    if (el.startView) el.startView.hidden = true;
+    if (el.editorView) el.editorView.hidden = false;
+    placeSettings(el.settingsSlotEditor);
+    closeDrawers();
+    window.scrollTo(0, 0);
+    if (fresh) { state.undo = []; state.redo = []; }
+    renderAll();
+    if (fresh) requestAnimationFrame(() => fitZoom());
+  }
+  function leaveEditor(silent) {
+    if (knitIsOpen()) closeKnit(false);
+    closeOverlays();
+    state.view = 'start';
+    document.body.classList.remove('view-editor');
+    document.body.classList.add('view-start');
+    if (el.editorView) el.editorView.hidden = true;
+    if (el.startView) el.startView.hidden = false;
+    placeSettings(el.settingsSlotWizard);
+    if (!silent) showStep('start');
+  }
+  function toggleMenu(open) {
+    if (!el.exportMenu) return;
+    const v = open == null ? el.exportMenu.hidden : open;
+    el.exportMenu.hidden = !v;
+    if (el.exportBtn) el.exportBtn.setAttribute('aria-expanded', String(v));
+  }
+  function closeOverlays() {
+    let any = false;
+    if (el.exportMenu && !el.exportMenu.hidden) { toggleMenu(false); any = true; }
+    const b = document.body;
+    if (b.classList.contains('drawer-left') || b.classList.contains('drawer-right')) { closeDrawers(); any = true; }
+    if (b.classList.contains('nav-open')) { b.classList.remove('nav-open'); any = true; }
+    return any;
+  }
+
+  // Sihirbaz olayları
+  on(document, 'click', (e) => {
+    const t = e.target;
+    const act = t.closest('[data-action]');
+    if (act) {
+      const a = act.dataset.action;
+      if (a === 'photo') showStep(state.img ? 'settings' : 'photo');
+      else if (a === 'blank') { showStep('blank'); blankNote(); }
+      else if (a === 'open-file') { if (el.importFile) el.importFile.click(); }
+      else if (a === 'continue-saved') loadProject();
+      else if (a === 'continue-current') enterEditor(false);
+      return;
+    }
+    const back = t.closest('[data-back]');
+    if (back) { showStep(back.dataset.back); return; }
+    const go = t.closest('[data-goto]');
+    if (go) { showStep(go.dataset.goto); return; }
+    const pg = t.closest('[data-page], [data-page-go]');
+    if (pg && !pg.classList.contains('page')) {
+      e.preventDefault();
+      const name = pg.dataset.page || pg.dataset.pageGo;
+      showPage(name);
+      if (name === 'new') showStep('start');
+      return;
+    }
+    if (t.closest('[data-close-nav]')) { document.body.classList.remove('nav-open'); return; }
+    if (t.closest('[data-close-drawer]')) { closeDrawers(); return; }
+    // Dışarı tıklanınca menüleri kapat
+    if (el.exportMenu && !el.exportMenu.hidden && !t.closest('.dropdown')) toggleMenu(false);
+    if (document.body.classList.contains('nav-open') && !t.closest('#sideNav') && !t.closest('#navToggle')) document.body.classList.remove('nav-open');
+  });
+  on(el.navToggle, 'click', () => {
+    if (isMobile()) document.body.classList.toggle('nav-open');
+    else document.body.classList.toggle('nav-collapsed');
+  });
+  on(el.topUpload, 'click', () => { showStep('photo'); if (el.fileInput) el.fileInput.click(); });
+
+  // Düzenleyici olayları
+  on(el.backBtn, 'click', () => leaveEditor(false));
+  on(el.toggleLeft, 'click', () => togglePanel('left'));
+  on(el.toggleRight, 'click', () => togglePanel('right'));
+  on(el.backdrop, 'click', closeDrawers);
+  on(el.exportBtn, 'click', (e) => { e.stopPropagation(); toggleMenu(); });
+  on(el.exportMenu, 'click', (e) => { if (e.target.closest('button')) toggleMenu(false); });
+  on(el.chartTitle, 'change', () => { if (!el.chartTitle.value.trim()) el.chartTitle.value = 'Adsız şema'; });
+  on(el.chartTitle, 'keydown', (e) => { if (e.key === 'Enter') el.chartTitle.blur(); });
+  if (mq.addEventListener) mq.addEventListener('change', () => { closeDrawers(); document.body.classList.remove('nav-open'); });
+  on(window, 'resize', () => { if (!isEditor() && currentStep === 'settings') drawPreview(); });
   /* ---------- Örme modu ---------- */
   let wakeLock = null;
   const knitIsOpen = () => !!(el.knit && !el.knit.hidden);
@@ -1607,16 +1571,14 @@
     const item = e.target.closest('.legend-item');
     if (!item) return;
     const i = +item.dataset.i;
-    if (state.mergeFrom !== null) { mergeInto(i); return; }
     selectColor(i);
     const c = state.palette[i];
+    if (isMobile()) closeDrawers();
     toast(state.tool ? 'Boyama rengi: ' + c.name + ' (' + c.sym + ')' : c.name + ' seçildi. Boyamak için Kalem\'i seç.');
   });
   on(el.legend, 'change', (e) => {
     if (e.target.matches('input.legend-color')) changeColor(+e.target.dataset.i, e.target.value);
   });
-  on(el.addColor, 'click', addColor);
-  on(el.mergeColor, 'click', startMerge);
 
   // Talimatlar
   on(el.instructions, 'click', (e) => {
@@ -1634,10 +1596,13 @@
 
   // Boş şema ve desenler
   on(el.blankBtn, 'click', blankChart);
-  on(el.templateGrid, 'click', (e) => {
-    const b = e.target.closest('[data-template]');
-    if (b) loadTemplate(b.dataset.template);
-  });
+  const blankNote = () => {
+    if (!el.blankNote) return;
+    const W = clamp(Math.round(num(el.blankW, 30)), 5, 200), H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
+    el.blankNote.textContent = W + ' ilmek × ' + H + ' sıra · toplam ' + fmt(W * H) + ' ilmek';
+  };
+  on(el.blankW, 'input', blankNote);
+  on(el.blankH, 'input', blankNote);
 
   on(el.resetProgress, 'click', () => {
     if (!state.grid) return;
@@ -1648,9 +1613,7 @@
   on(el.downloadSvg, 'click', exportSvg);
   on(el.printBtn, 'click', () => window.print());
   on(el.saveProject, 'click', saveProject);
-  on(el.loadProject, 'click', loadProject);
   on(el.exportJson, 'click', exportJson);
-  on(el.importJson, 'click', () => { if (el.importFile) el.importFile.click(); });
   on(el.importFile, 'change', (e) => { importJson(e.target.files && e.target.files[0]); e.target.value = ''; });
 
   // Klavye
@@ -1661,8 +1624,8 @@
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1); }
       return;
     }
-    if (e.key === 'Escape' && state.mergeFrom !== null) { cancelMerge(); return; }
-    if (isField(e.target) || !state.grid) return;
+    if (e.key === 'Escape' && closeOverlays()) return;
+    if (isField(e.target) || !state.grid || !isEditor()) return;
     const k = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
@@ -1681,4 +1644,6 @@
   setTool(null);
   updateHeightOut();
   updateProgress();
+  placeSettings(el.settingsSlotWizard);
+  refreshSaved();
 })();
