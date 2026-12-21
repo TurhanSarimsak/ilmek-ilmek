@@ -18,7 +18,10 @@
     'blankW', 'blankH', 'blankBtn', 'blankNote',
     'startView', 'editorView', 'sideNav', 'navToggle', 'topTitle', 'topUpload', 'crumbCurrent', 'projectsList',
     'tileSaved', 'tileSavedDesc', 'tileCurrent', 'settingsForm', 'settingsSlotWizard', 'settingsSlotEditor',
-    'wizPreview', 'wizStats', 'backBtn', 'chartTitle', 'toggleLeft', 'toggleRight', 'backdrop',
+    'wizPreview', 'wizStats', 'backBtn', 'chartTitle', 'toggleRight', 'backdrop', 'settingsBtn', 'settingsDrawer', 'settingsClose',
+    'stripColors', 'stripAdd', 'stripPalette', 'paletteDlg', 'palAdd', 'palMoreBtn', 'palMoreMenu', 'palBody',
+    'editDlg', 'editTitle', 'edClose', 'edSwatch', 'edPrevName', 'edPrevMeta', 'edAbbr', 'edName', 'presetGrid', 'svBox', 'svDot',
+    'hueBar', 'hueDot', 'edHex', 'symGrid', 'edSym', 'edMerge', 'edDelete', 'edCancel', 'edApply',
     'knit', 'knitClose', 'knitTitle', 'knitDir', 'knitFill', 'knitStrip', 'knitCanvas', 'knitSum', 'knitRuns', 'knitPrev', 'knitDone'
   ].forEach((id) => { el[id] = $(id); });
   const on = (node, ev, fn, opts) => { if (node) node.addEventListener(ev, fn, opts); };
@@ -58,6 +61,7 @@
   const STORE_DONE = 'ilmek-ilmek-ilerleme';
   const STORE_PROJECT = 'ilmek-ilmek-proje';
   const UNDO_LIMIT = 50;
+  const MAX_COLORS = 250;
   const HIGHLIGHT = '#D6336C';
 
   const COLOR_NAMES = [
@@ -76,7 +80,7 @@
     img: null,
     src: null,           // kaydetmek için küçültülmüş fotoğraf (dataURL)
     grid: null,          // Uint8Array, palet indeksleri
-    palette: [],         // {r,g,b,name,sym,count,hex}
+    palette: [],         // {r,g,b,hex,abbr,name,sym,count}: abbr talimatta, sym şemada, name lejantta
     W: 0, H: 0,
     cell: 14,
     done: new Set(),
@@ -325,12 +329,89 @@
     for (let i = 0; i < grid.length; i++) grid[i] = remap[grid[i]];
     return order.map((old) => ({ r: pal[old].r, g: pal[old].g, b: pal[old].b }));
   }
+  const firstChar = (s) => Array.from(String(s || '').trim())[0] || '';
+  const cleanText = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
+  function defaultAbbr(i) { return SYMBOLS[i] || String(i + 1); }
+  // Eksik alanları varsayılanlarla doldur (eski kayıtlarla uyumlu)
   function decorate(c, i, count) {
-    c.name = colorName(c); c.sym = SYMBOLS[i] || String(i + 1); c.hex = hex(c); c.count = count || 0;
+    c.hex = hex(c); c.count = count || 0;
+    c.abbr = cleanText(c.abbr, 6) || defaultAbbr(i);
+    c.name = cleanText(c.name, 40) || colorName(c);
+    c.sym = firstChar(c.sym) || firstChar(c.abbr) || '?';
     return c;
   }
   function setPalette(list) {
-    state.palette = list.map((c, i) => decorate({ r: c.r, g: c.g, b: c.b }, i, 0));
+    state.palette = list.map((c, i) => decorate({ r: c.r, g: c.g, b: c.b, abbr: c.abbr, name: c.name, sym: c.sym }, i, 0));
+  }
+  const palData = () => state.palette.map((c) => ({ r: c.r, g: c.g, b: c.b, abbr: c.abbr, name: c.name, sym: c.sym }));
+  // Kullanılmayan ilk harf
+  function nextAbbr() {
+    const used = new Set(state.palette.map((c) => c.abbr.toUpperCase()));
+    for (let i = 0; i < SYMBOLS.length; i++) if (!used.has(SYMBOLS[i])) return SYMBOLS[i];
+    let n = state.palette.length + 1;
+    while (used.has(String(n))) n++;
+    return String(n);
+  }
+  // Paleti yeniden düzenle: order = yeni sıradaki eski indeksler, map[eski] = yeni indeks
+  function remapPalette(order, map) {
+    const g = state.grid;
+    for (let k = 0; k < g.length; k++) g[k] = map[g[k]];
+    const sel = map[state.selected];
+    state.palette = order.map((old) => state.palette[old]);
+    state.selected = clamp(sel == null ? 0 : sel, 0, state.palette.length - 1);
+  }
+  // Rengi sil; target: ilmeklerin geçeceği renk (eski indeks) ya da -1
+  function removeColor(i, target) {
+    if (state.palette.length <= 1) { toast('En az bir renk kalmalı'); return false; }
+    pushUndo();
+    const order = [], map = [];
+    state.palette.forEach((_, j) => { if (j !== i) { map[j] = order.length; order.push(j); } });
+    map[i] = target >= 0 ? map[target] : 0;
+    if (state.selected === i) state.selected = target >= 0 ? target : 0;
+    remapPalette(order, map);
+    afterEdit();
+    return true;
+  }
+  function moveColor(i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= state.palette.length) return;
+    pushUndo();
+    const order = state.palette.map((_, k) => k), map = order.slice();
+    order[i] = j; order[j] = i; map[i] = j; map[j] = i;
+    remapPalette(order, map);
+    afterEdit();
+  }
+  function sortByUsage() {
+    const order = state.palette.map((_, k) => k).sort((a, b) => state.palette[b].count - state.palette[a].count || a - b);
+    if (order.every((v, k) => v === k)) { toast('Renkler zaten kullanıma göre sıralı'); return; }
+    pushUndo();
+    const map = []; order.forEach((old, ni) => { map[old] = ni; });
+    remapPalette(order, map);
+    afterEdit();
+    toast('Renkler kullanıma göre sıralandı');
+  }
+  function removeUnused() {
+    const keep = state.palette.map((_, k) => k).filter((k) => state.palette[k].count > 0);
+    if (keep.length === state.palette.length) { toast('Kullanılmayan renk yok'); return; }
+    if (!keep.length) keep.push(0);
+    pushUndo();
+    const n = state.palette.length - keep.length, map = [];
+    keep.forEach((old, ni) => { map[old] = ni; });
+    state.palette.forEach((_, k) => { if (map[k] == null) map[k] = 0; });
+    remapPalette(keep, map);
+    afterEdit();
+    toast(n + ' kullanılmayan renk silindi');
+  }
+  function resetAbbrs() {
+    pushUndo();
+    state.palette.forEach((c, i) => {
+      const auto = c.sym === firstChar(c.abbr);
+      c.abbr = defaultAbbr(i);
+      if (auto) c.sym = firstChar(c.abbr);
+    });
+    state.edited = true;
+    renderAll();
+    toast('Kısaltmalar A, B, C… olarak sıfırlandı');
   }
   function recount() {
     state.palette.forEach((c) => { c.count = 0; });
@@ -348,7 +429,7 @@
 
   /* ---------- Geri al / Yinele ---------- */
   function snapshot() {
-    return { W: state.W, H: state.H, grid: state.grid.slice(), pal: state.palette.map((c) => ({ r: c.r, g: c.g, b: c.b })) };
+    return { W: state.W, H: state.H, grid: state.grid.slice(), pal: palData(), sel: state.selected };
   }
   function pushUndo() {
     if (!state.grid) return;
@@ -360,7 +441,7 @@
   function restore(s) {
     state.W = s.W; state.H = s.H; state.grid = s.grid;
     setPalette(s.pal); recount();
-    state.selected = clamp(state.selected, 0, state.palette.length - 1);
+    state.selected = clamp(s.sel != null ? s.sel : state.selected, 0, state.palette.length - 1);
     state.cur = clamp(state.cur, 0, stepCount() - 1);
     state.edited = true;
     saveDone(); showChart(); renderAll();
@@ -439,10 +520,16 @@
   }
 
   function renderAll() {
+    renderLive();
+    renderStats();
+    if (paletteIsOpen()) renderPaletteTable();
+  }
+  // Renk adı / kısaltma değişince yenilenenler (palet tablosu hariç: odak kaybolmasın)
+  function renderLive() {
     renderChart();
+    renderStrip();
     renderLegend();
     renderInstructions();
-    renderStats();
     updateToolbar();
     updateTracker(false);
   }
@@ -501,7 +588,7 @@
     return runs(stepCells(s)).map((r) => {
       const c = state.palette[r.c];
       const dot = html ? '<span class="dot" style="background:' + c.hex + '"></span>' : '';
-      return dot + r.n + ' ' + c.sym;
+      return dot + r.n + ' ' + (html ? esc(c.abbr) : c.abbr);
     }).join(', ');
   }
 
@@ -627,34 +714,31 @@
     const m = count * CM_PER_STITCH[stitch()] / 100;
     return m < 10 ? m.toFixed(1).replace('.', ',') : fmt(Math.round(m));
   }
+  // Yazdırma için renk listesi
   function renderLegend() {
     if (!el.legend || !state.grid) return;
-    const filet = isFilet(), empty = emptyIdx();
-    el.legend.innerHTML = state.palette.map((c, i) => {
-      const role = filet ? (i === empty ? ' · boş' : ' · dolu') : '';
-      const cls = 'legend-item' + (i === state.selected ? ' active' : '');
-      return '<div class="' + cls + '" data-i="' + i + '" title="Boyama rengi olarak seç">' +
-        '<input type="color" class="legend-color" data-i="' + i + '" value="' + c.hex.toLowerCase() + '" title="Rengi değiştir" aria-label="' + esc(c.name) + ' rengini değiştir">' +
-        '<span class="sym">' + (filet ? '' : c.sym) + '</span>' +
-        '<span class="meta"><span class="name">' + esc(c.name) + role + '</span>' +
-        '<span class="count">' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m</span></span></div>';
-    }).join('');
+    el.legend.innerHTML = legendRows().map((r) =>
+      '<div class="legend-item"><span class="lg-sw" style="background:' + r.fill + ';color:' + r.ink + '">' + esc(r.sym) + '</span>' +
+      '<span class="meta"><span class="name">' + esc(r.label) + '</span></span></div>').join('');
+  }
+
+  // Sol renk şeridi
+  function colorTitle(c) { return c.abbr + ' · ' + c.name + ' · ' + fmt(c.count) + ' ilmek'; }
+  function renderStrip() {
+    const box = el.stripColors;
+    if (!box || !state.grid) return;
+    box.innerHTML = state.palette.map((c, i) =>
+      '<button type="button" class="cs-sw' + (i === state.selected ? ' active' : '') + '" data-i="' + i + '" role="option" aria-selected="' + (i === state.selected) +
+      '" style="background:' + c.hex + '" title="' + esc(colorTitle(c)) + '" aria-label="' + esc(colorTitle(c)) + '"></button>').join('');
   }
 
   function selectColor(i) {
-    state.selected = i;
-    if (el.legend) el.legend.querySelectorAll('.legend-item').forEach((n) => n.classList.toggle('active', +n.dataset.i === i));
+    state.selected = clamp(i, 0, state.palette.length - 1);
+    if (el.stripColors) el.stripColors.querySelectorAll('.cs-sw').forEach((n) => {
+      const a = +n.dataset.i === state.selected;
+      n.classList.toggle('active', a); n.setAttribute('aria-selected', String(a));
+    });
     updateToolbar();
-  }
-
-  function changeColor(i, value) {
-    const c = state.palette[i];
-    if (!c || !/^#[0-9a-f]{6}$/i.test(value) || c.hex === value.toUpperCase()) return;
-    pushUndo();
-    Object.assign(c, parseHex(value));
-    decorate(c, i, c.count);
-    state.edited = true;
-    renderAll();
   }
 
   /* ---------- Talimatlar ---------- */
@@ -791,7 +875,7 @@
   function updateToolbar() {
     const c = state.palette[state.selected];
     if (el.currentSwatch) el.currentSwatch.style.background = c ? c.hex : 'transparent';
-    if (el.currentName) el.currentName.textContent = c ? c.sym + ' · ' + c.name : '—';
+    if (el.currentName) el.currentName.textContent = c ? c.abbr + ' · ' + c.name : '—';
     if (el.undoBtn) el.undoBtn.disabled = !state.undo.length;
     if (el.redoBtn) el.redoBtn.disabled = !state.redo.length;
   }
@@ -885,7 +969,7 @@
       fill: cellFill(i, empty),
       ink: filet ? 'transparent' : (lum(c) > 140 ? '#000' : '#fff'),
       sym: filet ? '' : c.sym,
-      label: (filet ? (i === empty ? 'Boş' : 'Dolu') + ' · ' : '') + c.name + ' · ' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m'
+      label: (filet ? (i === empty ? 'Boş' : 'Dolu') + ' · ' : '') + c.name + (!filet && c.abbr !== c.sym ? ' (' + c.abbr + ')' : '') + ' · ' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m'
     }));
   }
 
@@ -922,7 +1006,7 @@
       out.push('<g font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="central">');
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const c = palette[grid[y * W + x]];
-        out.push('<text x="' + (ox + x * cell + cell / 2) + '" y="' + (oy + y * cell + cell / 2) + '" fill="' + (lum(c) > 140 ? '#333' : '#fff') + '">' + c.sym + '</text>');
+        out.push('<text x="' + (ox + x * cell + cell / 2) + '" y="' + (oy + y * cell + cell / 2) + '" fill="' + (lum(c) > 140 ? '#333' : '#fff') + '">' + esc(c.sym) + '</text>');
       }
       out.push('</g>');
     }
@@ -955,7 +1039,7 @@
     legendRows().forEach((r, i) => {
       const x = pad + (i % perRow) * colW, y = ly + Math.floor(i / perRow) * rowH;
       out.push('<rect x="' + x + '" y="' + (y - 10) + '" width="20" height="20" fill="' + r.fill + '" stroke="#000" stroke-opacity="0.3"/>');
-      if (r.sym) out.push('<text x="' + (x + 10) + '" y="' + (y + 1) + '" font-size="12" font-weight="bold" fill="' + r.ink + '" text-anchor="middle" dominant-baseline="central">' + r.sym + '</text>');
+      if (r.sym) out.push('<text x="' + (x + 10) + '" y="' + (y + 1) + '" font-size="12" font-weight="bold" fill="' + r.ink + '" text-anchor="middle" dominant-baseline="central">' + esc(r.sym) + '</text>');
       out.push('<text x="' + (x + 28) + '" y="' + y + '" font-size="13" fill="#333" dominant-baseline="central">' + esc(r.label) + '</text>');
     });
     out.push('<text x="' + (width / 2) + '" y="' + (height - 22) + '" font-size="13" font-style="italic" fill="#999" text-anchor="middle">' + CREDIT + '</text>');
@@ -971,13 +1055,14 @@
     SETTINGS.forEach((k) => { const n = el[k]; if (n) settings[k] = n.type === 'checkbox' ? n.checked : n.value; });
     return {
       app: 'ilmek-ilmek', v: 2, W: state.W, H: state.H, grid: Array.from(state.grid),
-      palette: state.palette.map((c) => ({ r: c.r, g: c.g, b: c.b })),
+      palette: palData(),
       settings, done: [...state.done], cur: state.cur, cell: state.cell, src: state.src || null,
       title: chartName(), saved: Date.now()
     };
   }
   function applyProject(d) {
-    if (!d || !Array.isArray(d.grid) || !Array.isArray(d.palette) || d.grid.length !== d.W * d.H) return false;
+    if (!d || !Array.isArray(d.grid) || !Array.isArray(d.palette) || !d.palette.length || d.grid.length !== d.W * d.H) return false;
+    if (d.grid.some((v) => !(v >= 0 && v < d.palette.length))) return false;
     if (state.grid) pushUndo();
     Object.keys(d.settings || {}).forEach((k) => {
       const n = el[k]; if (!n || SETTINGS.indexOf(k) < 0) return;
@@ -1111,7 +1196,7 @@
     } else if (state.tool === 'pick') {
       selectColor(state.grid[p.i]);
       setTool('pen');
-      toast('Renk alındı: ' + state.palette[state.selected].name);
+      toast('Renk alındı: ' + state.palette[state.selected].abbr + ' · ' + state.palette[state.selected].name);
     } else {
       goStep(stepOf(p.x, p.y), false);
     }
@@ -1328,24 +1413,27 @@
     if (el.settingsForm && slot && el.settingsForm.parentElement !== slot) slot.appendChild(el.settingsForm);
   }
   function syncToggles() {
-    const b = document.body, m = isMobile();
-    if (el.toggleLeft) el.toggleLeft.setAttribute('aria-pressed', String(m ? b.classList.contains('drawer-left') : !b.classList.contains('left-collapsed')));
+    const b = document.body, m = isMobile(), so = b.classList.contains('settings-open');
     if (el.toggleRight) el.toggleRight.setAttribute('aria-pressed', String(m ? b.classList.contains('drawer-right') : !b.classList.contains('right-collapsed')));
-    if (el.backdrop) el.backdrop.hidden = !(m && (b.classList.contains('drawer-left') || b.classList.contains('drawer-right')));
+    if (el.settingsBtn) el.settingsBtn.setAttribute('aria-pressed', String(so));
+    if (el.settingsDrawer) el.settingsDrawer.setAttribute('aria-hidden', String(!so));
+    if (el.backdrop) el.backdrop.hidden = !(so || (m && b.classList.contains('drawer-right')));
   }
   function closeDrawers() {
-    document.body.classList.remove('drawer-left', 'drawer-right');
+    document.body.classList.remove('drawer-right', 'settings-open');
     syncToggles();
   }
-  function togglePanel(side) {
+  function togglePanel() {
     const b = document.body;
-    if (isMobile()) {
-      const open = b.classList.contains('drawer-' + side);
-      b.classList.remove('drawer-left', 'drawer-right');
-      if (!open) b.classList.add('drawer-' + side);
-    } else {
-      b.classList.toggle(side + '-collapsed');
-    }
+    b.classList.remove('settings-open');
+    if (isMobile()) b.classList.toggle('drawer-right');
+    else b.classList.toggle('right-collapsed');
+    syncToggles();
+  }
+  function toggleSettings() {
+    const b = document.body, open = !b.classList.contains('settings-open');
+    b.classList.remove('drawer-right');
+    b.classList.toggle('settings-open', open);
     syncToggles();
   }
   function enterEditor(fresh) {
@@ -1364,6 +1452,8 @@
   }
   function leaveEditor(silent) {
     if (knitIsOpen()) closeKnit(false);
+    if (editIsOpen()) closeEdit();
+    if (paletteIsOpen()) closePalette();
     closeOverlays();
     state.view = 'start';
     document.body.classList.remove('view-editor');
@@ -1383,7 +1473,7 @@
     let any = false;
     if (el.exportMenu && !el.exportMenu.hidden) { toggleMenu(false); any = true; }
     const b = document.body;
-    if (b.classList.contains('drawer-left') || b.classList.contains('drawer-right')) { closeDrawers(); any = true; }
+    if (b.classList.contains('settings-open') || b.classList.contains('drawer-right')) { closeDrawers(); any = true; }
     if (b.classList.contains('nav-open')) { b.classList.remove('nav-open'); any = true; }
     return any;
   }
@@ -1417,6 +1507,7 @@
     if (t.closest('[data-close-drawer]')) { closeDrawers(); return; }
     // Dışarı tıklanınca menüleri kapat
     if (el.exportMenu && !el.exportMenu.hidden && !t.closest('.dropdown')) toggleMenu(false);
+    if (el.palMoreMenu && !el.palMoreMenu.hidden && !t.closest('#palMoreBtn')) palMenu(false);
     if (document.body.classList.contains('nav-open') && !t.closest('#sideNav') && !t.closest('#navToggle')) document.body.classList.remove('nav-open');
   });
   on(el.navToggle, 'click', () => {
@@ -1427,8 +1518,9 @@
 
   // Düzenleyici olayları
   on(el.backBtn, 'click', () => leaveEditor(false));
-  on(el.toggleLeft, 'click', () => togglePanel('left'));
-  on(el.toggleRight, 'click', () => togglePanel('right'));
+  on(el.toggleRight, 'click', togglePanel);
+  on(el.settingsBtn, 'click', toggleSettings);
+  on(el.settingsClose, 'click', closeDrawers);
   on(el.backdrop, 'click', closeDrawers);
   on(el.exportBtn, 'click', (e) => { e.stopPropagation(); toggleMenu(); });
   on(el.exportMenu, 'click', (e) => { if (e.target.closest('button')) toggleMenu(false); });
@@ -1487,7 +1579,7 @@
     } else {
       items = runs(cells).map((r) => {
         const c = state.palette[r.c];
-        return { n: r.n, sym: c.sym, name: c.name, fill: c.hex, ink: lum(c) > 140 ? '#2b2420' : '#ffffff' };
+        return { n: r.n, sym: c.abbr, name: c.name, fill: c.hex, ink: lum(c) > 140 ? '#2b2420' : '#ffffff' };
       });
     }
     let pos = 0;
@@ -1569,20 +1661,371 @@
     }, { passive: true });
   })();
 
-  // Lejant
-  on(el.legend, 'click', (e) => {
-    if (e.target.matches('input')) return;
-    const item = e.target.closest('.legend-item');
-    if (!item) return;
-    const i = +item.dataset.i;
-    selectColor(i);
+  /* ---------- Renk şeridi, Renk paleti ve Rengi düzenle pencereleri ---------- */
+  function hsv2rgb(h, s, v) {
+    const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return { r: Math.round(f(5) * 255), g: Math.round(f(3) * 255), b: Math.round(f(1) * 255) };
+  }
+  function rgb2hsv(c) {
+    const r = c.r / 255, g = c.g / 255, b = c.b / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) {
+      if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    return { h, s: mx ? d / mx : 0, v: mx };
+  }
+  const inkOn = (c) => (lum(c) > 140 ? '#1f2937' : '#ffffff');
+  // 10 × 8 hazır renk: griler, canlı tonlar, 3 açık ton, 3 koyu ton
+  const PRESET_HUES = [0, 28, 50, 90, 130, 175, 198, 222, 268, 312];
+  const PRESETS = (function () {
+    const out = [];
+    for (let i = 0; i < 10; i++) { const v = Math.round(i * 255 / 9); out.push({ r: v, g: v, b: v }); }
+    PRESET_HUES.forEach((h) => out.push(hsv2rgb(h, 1, 1)));
+    [[0.14, 1], [0.3, 1], [0.52, 0.98], [0.85, 0.8], [0.9, 0.58], [0.9, 0.38]].forEach(([s, v]) => PRESET_HUES.forEach((h) => out.push(hsv2rgb(h, s, v))));
+    return out.map((c) => Object.assign(c, { hex: hex(c) }));
+  })();
+  const SYM_OPTIONS = ['●', '▲', '■', '◆', '★', '✚', '×', '○', '△', '□', '◇', '☆', '♥', '♦', '♣', '♠', '+', '#', '=', '/', '1', '2', '3'];
+
+  const paletteIsOpen = () => !!(el.paletteDlg && !el.paletteDlg.hidden);
+  const editIsOpen = () => !!(el.editDlg && !el.editDlg.hidden);
+  function pushSnap(s) {
+    state.undo.push(s);
+    if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+    state.redo = [];
+    updateToolbar();
+  }
+  function syncModalClass() { document.body.classList.toggle('modal-open', paletteIsOpen() || editIsOpen()); }
+
+  function mergeChooser(i) {
     const c = state.palette[i];
-    if (isMobile()) closeDrawers();
-    toast(state.tool ? 'Boyama rengi: ' + c.name + ' (' + c.sym + ')' : c.name + ' seçildi. Boyamak için Kalem\'i seç.');
+    return '<strong>Bu rengin ilmekleri hangi renge geçsin?</strong>' +
+      '<span class="hint">' + esc(c.abbr + ' · ' + c.name) + ' rengindeki ' + fmt(c.count) + ' ilmek seçtiğin renge geçer ve bu renk silinir.</span>' +
+      '<div class="merge-opts">' + state.palette.map((o, j) => j === i ? '' :
+        '<button type="button" class="merge-opt" data-merge="' + j + '"><span class="pal-sw" style="background:' + o.hex + ';color:' + inkOn(o) + '">' + esc(o.sym) + '</span>' +
+        esc(o.abbr + ' · ' + o.name) + '</button>').join('') + '</div>' +
+      '<button type="button" class="link-btn merge-cancel" data-merge-cancel>Vazgeç</button>';
+  }
+
+  /* Renk paleti */
+  let palMerge = -1, palPending = null;
+  function renderPaletteTable() {
+    if (!el.palBody || !state.grid) return;
+    const n = state.palette.length;
+    el.palBody.innerHTML = state.palette.map((c, i) => {
+      let row = '<tr data-i="' + i + '"' + (i === state.selected ? ' class="sel"' : '') + '>' +
+        '<td class="t-sw"><button type="button" class="pal-sw" data-act="color" style="background:' + c.hex + ';color:' + inkOn(c) + '" title="Rengi değiştir">' + esc(c.sym) + '</button></td>' +
+        '<td class="t-abbr"><input type="text" data-f="abbr" maxlength="6" value="' + esc(c.abbr) + '" aria-label="Kısaltma" autocomplete="off"></td>' +
+        '<td class="t-name"><input type="text" data-f="name" maxlength="40" value="' + esc(c.name) + '" aria-label="Açıklama" autocomplete="off"></td>' +
+        '<td class="pal-count" title="Bu renkteki ilmek sayısı">' + fmt(c.count) + '</td>' +
+        '<td class="t-move"><span class="pal-btns"><button type="button" class="mini" data-act="up" title="Yukarı taşı" aria-label="Yukarı taşı"' + (i === 0 ? ' disabled' : '') + '><svg class="i"><use href="#i-up"/></svg></button>' +
+        '<button type="button" class="mini" data-act="down" title="Aşağı taşı" aria-label="Aşağı taşı"' + (i === n - 1 ? ' disabled' : '') + '><svg class="i"><use href="#i-down"/></svg></button></span></td>' +
+        '<td class="t-edit"><button type="button" class="mini" data-act="edit" title="Düzenle" aria-label="Düzenle"><svg class="i"><use href="#i-wrench"/></svg></button></td>' +
+        '<td class="t-del"><button type="button" class="mini del" data-act="del" title="Sil" aria-label="Sil"' + (n <= 1 ? ' disabled' : '') + '><svg class="i"><use href="#i-close"/></svg></button></td></tr>';
+      if (palMerge === i) row += '<tr class="merge-row"><td colspan="7"><div class="merge-box">' + mergeChooser(i) + '</div></td></tr>';
+      return row;
+    }).join('');
+  }
+  function openPalette() {
+    if (!state.grid || !el.paletteDlg) return;
+    palMerge = -1;
+    closeDrawers();
+    renderPaletteTable();
+    el.paletteDlg.hidden = false;
+    syncModalClass();
+    const b = el.paletteDlg.querySelector('[data-close-modal]');
+    if (b) b.focus({ preventScroll: true });
+  }
+  function closePalette() {
+    if (!paletteIsOpen()) return;
+    palMenu(false);
+    if (document.activeElement && el.paletteDlg.contains(document.activeElement)) document.activeElement.blur();
+    el.paletteDlg.hidden = true;
+    palMerge = -1;
+    syncModalClass();
+  }
+  function palMenu(open) {
+    if (!el.palMoreMenu) return;
+    const v = open == null ? el.palMoreMenu.hidden : open;
+    el.palMoreMenu.hidden = !v;
+    if (el.palMoreBtn) el.palMoreBtn.setAttribute('aria-expanded', String(v));
+  }
+  on(el.palMoreBtn, 'click', (e) => { e.stopPropagation(); palMenu(); });
+  on(el.palMoreMenu, 'click', (e) => {
+    const b = e.target.closest('[data-pal]');
+    if (!b) return;
+    palMenu(false);
+    if (b.dataset.pal === 'unused') removeUnused();
+    else if (b.dataset.pal === 'sort') sortByUsage();
+    else if (b.dataset.pal === 'abbr') resetAbbrs();
   });
-  on(el.legend, 'change', (e) => {
-    if (e.target.matches('input.legend-color')) changeColor(+e.target.dataset.i, e.target.value);
+  on(el.palAdd, 'click', () => openEdit(-1, 'color'));
+  on(el.palBody, 'click', (e) => {
+    const m = e.target.closest('[data-merge]');
+    if (m) {
+      const i = palMerge; palMerge = -1;
+      if (removeColor(i, +m.dataset.merge)) toast('Renkler birleştirildi');
+      return;
+    }
+    if (e.target.closest('[data-merge-cancel]')) { palMerge = -1; renderPaletteTable(); return; }
+    const b = e.target.closest('[data-act]');
+    const tr = e.target.closest('tr[data-i]');
+    if (!b || !tr || b.disabled) return;
+    const i = +tr.dataset.i, act = b.dataset.act;
+    if (act === 'color') openEdit(i, 'color');
+    else if (act === 'edit') openEdit(i, 'desc');
+    else if (act === 'up') moveColor(i, -1);
+    else if (act === 'down') moveColor(i, 1);
+    else if (act === 'del') {
+      if (state.palette.length <= 1) { toast('En az bir renk kalmalı'); return; }
+      if (!state.palette[i].count) { palMerge = -1; if (removeColor(i, -1)) toast('Renk silindi'); }
+      else { palMerge = palMerge === i ? -1 : i; renderPaletteTable(); }
+    }
   });
+  on(el.palBody, 'focusin', (e) => {
+    if (e.target.matches('input[data-f]')) palPending = snapshot();
+  });
+  on(el.palBody, 'input', (e) => {
+    const inp = e.target, tr = inp.closest('tr[data-i]');
+    if (!inp.matches('input[data-f]') || !tr) return;
+    const c = state.palette[+tr.dataset.i];
+    if (!c) return;
+    const f = inp.dataset.f, v = cleanText(inp.value, f === 'abbr' ? 6 : 40);
+    if (!v || v === c[f]) return;
+    if (palPending) { pushSnap(palPending); palPending = null; }
+    if (f === 'abbr') {
+      if (c.sym === firstChar(c.abbr)) c.sym = firstChar(v);
+      c.abbr = v;
+      const sw = tr.querySelector('.pal-sw');
+      if (sw) sw.textContent = c.sym;
+    } else c.name = v;
+    state.edited = true;
+    renderLive();
+  });
+  on(el.palBody, 'change', (e) => {
+    const inp = e.target, tr = inp.closest('tr[data-i]');
+    if (!inp.matches('input[data-f]') || !tr) return;
+    const c = state.palette[+tr.dataset.i];
+    if (c && !cleanText(inp.value, 40)) inp.value = c[inp.dataset.f];
+  });
+
+  /* Rengi düzenle */
+  const ed = { i: -1, r: 0, g: 0, b: 0, h: 0, s: 0, v: 0, abbr: '', name: '', sym: '', nameAuto: true, symAuto: true };
+  if (el.presetGrid) {
+    el.presetGrid.innerHTML = PRESETS.map((c, k) => '<button type="button" data-k="' + k + '" style="background:' + c.hex + '" title="' + c.hex + ' · ' + esc(colorName(c)) + '" aria-label="' + c.hex + '"></button>').join('');
+  }
+  function edShowTab(name) {
+    if (!el.editDlg) return;
+    el.editDlg.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    el.editDlg.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== name; });
+  }
+  function edPreview() {
+    const c = { r: ed.r, g: ed.g, b: ed.b };
+    if (el.edSwatch) { el.edSwatch.style.background = hex(c); el.edSwatch.style.color = inkOn(c); el.edSwatch.textContent = ed.sym; }
+    if (el.edPrevName) el.edPrevName.textContent = (ed.abbr || '?') + ' · ' + (ed.name || colorName(c));
+    if (el.edPrevMeta) {
+      const cnt = ed.i >= 0 && state.palette[ed.i] ? fmt(state.palette[ed.i].count) + ' ilmek' : 'yeni renk';
+      el.edPrevMeta.textContent = hex(c) + ' · ' + cnt;
+    }
+  }
+  function edSymGrid() {
+    if (!el.symGrid) return;
+    const auto = firstChar(ed.abbr) || '?';
+    el.symGrid.innerHTML = '<button type="button" data-sym="' + esc(auto) + '" data-auto="1" title="Kısaltmanın ilk harfi"' + (ed.symAuto ? ' class="active"' : '') + '>' + esc(auto) + '</button>' +
+      SYM_OPTIONS.map((s) => '<button type="button" data-sym="' + s + '"' + (!ed.symAuto && ed.sym === s ? ' class="active"' : '') + '>' + s + '</button>').join('');
+    if (el.edSym && document.activeElement !== el.edSym) el.edSym.value = ed.symAuto || SYM_OPTIONS.indexOf(ed.sym) >= 0 ? '' : ed.sym;
+  }
+  function edPaint(fromHex) {
+    const c = { r: ed.r, g: ed.g, b: ed.b }, h = hex(c);
+    if (el.svBox) el.svBox.style.backgroundColor = hex(hsv2rgb(ed.h, 1, 1));
+    if (el.svDot) { el.svDot.style.left = (ed.s * 100) + '%'; el.svDot.style.top = ((1 - ed.v) * 100) + '%'; el.svDot.style.background = h; }
+    if (el.hueDot) { el.hueDot.style.left = (ed.h / 360 * 100) + '%'; el.hueDot.style.background = hex(hsv2rgb(ed.h, 1, 1)); }
+    if (el.edHex && !fromHex) el.edHex.value = h;
+    if (el.presetGrid) el.presetGrid.querySelectorAll('button').forEach((b) => b.classList.toggle('active', PRESETS[+b.dataset.k].hex === h));
+    edPreview();
+  }
+  function edSetRgb(c, keepHsv, fromHex) {
+    ed.r = clamp(Math.round(c.r), 0, 255); ed.g = clamp(Math.round(c.g), 0, 255); ed.b = clamp(Math.round(c.b), 0, 255);
+    if (!keepHsv) {
+      const v = rgb2hsv(ed);
+      if (v.s > 0 && v.v > 0) ed.h = v.h;
+      ed.s = v.s; ed.v = v.v;
+    }
+    if (ed.nameAuto) { ed.name = colorName(ed); if (el.edName) el.edName.value = ed.name; }
+    edPaint(fromHex);
+  }
+  function edSetHsv(h, s, v) {
+    ed.h = clamp(h, 0, 359.9); ed.s = clamp(s, 0, 1); ed.v = clamp(v, 0, 1);
+    edSetRgb(hsv2rgb(ed.h, ed.s, ed.v), true);
+  }
+  function openEdit(i, tab) {
+    if (!state.grid || !el.editDlg) return;
+    if (i < 0 && state.palette.length >= MAX_COLORS) { toast('En fazla ' + MAX_COLORS + ' renk eklenebilir'); return; }
+    const c = i >= 0 ? state.palette[i] : null;
+    if (i >= 0 && !c) return;
+    ed.i = i;
+    ed.abbr = c ? c.abbr : nextAbbr();
+    const rgb = c ? { r: c.r, g: c.g, b: c.b } : hsv2rgb(PRESET_HUES[state.palette.length % 10], 0.75, 0.9);
+    ed.name = c ? c.name : colorName(rgb);
+    ed.sym = c ? c.sym : firstChar(ed.abbr);
+    ed.nameAuto = !c || c.name === colorName(c);
+    ed.symAuto = ed.sym === firstChar(ed.abbr);
+    if (el.edAbbr) el.edAbbr.value = ed.abbr;
+    if (el.edName) el.edName.value = ed.name;
+    if (el.edSym) el.edSym.value = '';
+    if (el.editTitle) el.editTitle.textContent = c ? 'Rengi düzenle' : 'Yeni renk';
+    if (el.edDelete) el.edDelete.textContent = c ? 'Sil' : 'Vazgeç';
+    if (el.edMerge) { el.edMerge.hidden = true; el.edMerge.innerHTML = ''; }
+    ed.h = 0;
+    edSetRgb(rgb);
+    edSymGrid();
+    edShowTab(tab || 'color');
+    el.editDlg.hidden = false;
+    syncModalClass();
+    const t = el.editDlg.querySelector('[data-tab][aria-selected="true"]');
+    if (t) t.focus({ preventScroll: true });
+  }
+  function closeEdit() {
+    if (!editIsOpen()) return;
+    if (document.activeElement && el.editDlg.contains(document.activeElement)) document.activeElement.blur();
+    el.editDlg.hidden = true;
+    if (el.edMerge) el.edMerge.hidden = true;
+    syncModalClass();
+  }
+  // Yeni renk Uygula'ya basılana kadar palete eklenmez: İptal onu kaldırmış olur
+  function cancelEdit() { closeEdit(); }
+  function applyEdit() {
+    if (!editIsOpen()) return;
+    const isNew = ed.i < 0, c = isNew ? null : state.palette[ed.i];
+    const abbr = cleanText(el.edAbbr ? el.edAbbr.value : ed.abbr, 6) || (isNew ? nextAbbr() : c.abbr);
+    const name = cleanText(el.edName ? el.edName.value : ed.name, 40) || colorName(ed);
+    const sym = (ed.symAuto ? firstChar(abbr) : firstChar(ed.sym)) || firstChar(abbr) || '?';
+    if (isNew) {
+      if (state.palette.length >= MAX_COLORS) { closeEdit(); return; }
+      pushUndo();
+      const n = state.palette.length;
+      state.palette.push(decorate({ r: ed.r, g: ed.g, b: ed.b, abbr, name, sym }, n, 0));
+      state.selected = n;
+      state.edited = true;
+      closeEdit();
+      renderAll();
+      toast('Yeni renk eklendi: ' + abbr + ' · ' + name);
+      return;
+    }
+    if (c.r === ed.r && c.g === ed.g && c.b === ed.b && c.abbr === abbr && c.name === name && c.sym === sym) { closeEdit(); return; }
+    pushUndo();
+    Object.assign(c, { r: ed.r, g: ed.g, b: ed.b, abbr, name, sym });
+    decorate(c, ed.i, c.count);
+    state.edited = true;
+    closeEdit();
+    renderAll();
+  }
+  function edDelete() {
+    if (ed.i < 0) { closeEdit(); return; }
+    const c = state.palette[ed.i];
+    if (!c) { closeEdit(); return; }
+    if (state.palette.length <= 1) { toast('En az bir renk kalmalı'); return; }
+    if (!c.count) { const i = ed.i; closeEdit(); if (removeColor(i, -1)) toast('Renk silindi'); return; }
+    if (el.edMerge) {
+      el.edMerge.innerHTML = mergeChooser(ed.i);
+      el.edMerge.hidden = false;
+      el.edMerge.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  if (el.editDlg) {
+    el.editDlg.querySelectorAll('[data-tab]').forEach((b) => on(b, 'click', () => edShowTab(b.dataset.tab)));
+  }
+  on(el.edClose, 'click', cancelEdit);
+  on(el.edCancel, 'click', cancelEdit);
+  on(el.edApply, 'click', applyEdit);
+  on(el.edDelete, 'click', edDelete);
+  on(el.edMerge, 'click', (e) => {
+    const m = e.target.closest('[data-merge]');
+    if (m) {
+      const i = ed.i;
+      closeEdit();
+      if (removeColor(i, +m.dataset.merge)) toast('Renkler birleştirildi');
+      return;
+    }
+    if (e.target.closest('[data-merge-cancel]')) { el.edMerge.hidden = true; }
+  });
+  on(el.edAbbr, 'input', () => {
+    ed.abbr = cleanText(el.edAbbr.value, 6);
+    if (ed.symAuto) ed.sym = firstChar(ed.abbr) || '?';
+    edSymGrid(); edPreview();
+  });
+  on(el.edName, 'input', () => { ed.nameAuto = false; ed.name = cleanText(el.edName.value, 40); edPreview(); });
+  on(el.edSym, 'input', () => {
+    const ch = firstChar(el.edSym.value);
+    if (!ch) return;
+    ed.sym = ch; ed.symAuto = false;
+    edSymGrid(); edPreview();
+  });
+  on(el.symGrid, 'click', (e) => {
+    const b = e.target.closest('[data-sym]');
+    if (!b) return;
+    ed.symAuto = !!b.dataset.auto;
+    ed.sym = ed.symAuto ? (firstChar(ed.abbr) || '?') : b.dataset.sym;
+    if (el.edSym) el.edSym.value = '';
+    edSymGrid(); edPreview();
+  });
+  on(el.presetGrid, 'click', (e) => {
+    const b = e.target.closest('[data-k]');
+    if (b) edSetRgb(PRESETS[+b.dataset.k]);
+  });
+  on(el.edHex, 'input', () => {
+    let v = el.edHex.value.trim();
+    if (v[0] !== '#') v = '#' + v;
+    if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    if (/^#[0-9a-f]{6}$/i.test(v)) edSetRgb(parseHex(v), false, true);
+  });
+  on(el.edHex, 'blur', () => { el.edHex.value = hex(ed); });
+  function dragger(node, fn) {
+    if (!node) return;
+    let active = false;
+    on(node, 'pointerdown', (e) => {
+      e.preventDefault();
+      active = true;
+      try { node.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+      fn(e);
+    });
+    on(node, 'pointermove', (e) => { if (active) fn(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => on(node, t, () => { active = false; }));
+  }
+  dragger(el.svBox, (e) => {
+    const r = el.svBox.getBoundingClientRect();
+    edSetHsv(ed.h, (e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height);
+  });
+  dragger(el.hueBar, (e) => {
+    const r = el.hueBar.getBoundingClientRect();
+    edSetHsv(clamp((e.clientX - r.left) / r.width, 0, 1) * 359.9, ed.s, ed.v);
+  });
+  // Pencere dışına tıklayınca kapat (sürükleme dışarıda biterse kapatma)
+  [[el.paletteDlg, closePalette], [el.editDlg, cancelEdit]].forEach(([m, close]) => {
+    if (!m) return;
+    let downOut = false;
+    on(m, 'pointerdown', (e) => { downOut = e.target === m; });
+    on(m, 'click', (e) => {
+      if (e.target === m && downOut) close();
+      else if (m === el.paletteDlg && e.target.closest('[data-close-modal]')) closePalette();
+      downOut = false;
+    });
+  });
+
+  /* Renk şeridi */
+  let penHinted = false;
+  on(el.stripColors, 'click', (e) => {
+    const b = e.target.closest('.cs-sw');
+    if (!b) return;
+    selectColor(+b.dataset.i);
+    if (!state.tool && !penHinted) { penHinted = true; toast('Boyamak için Kalem ya da Kova\'yı seç. Çift tıklayınca renk düzenlenir.'); }
+  });
+  on(el.stripColors, 'dblclick', (e) => {
+    const b = e.target.closest('.cs-sw');
+    if (b) openEdit(+b.dataset.i, 'color');
+  });
+  on(el.stripAdd, 'click', () => openEdit(-1, 'color'));
+  on(el.stripPalette, 'click', openPalette);
 
   // Talimatlar
   on(el.instructions, 'click', (e) => {
@@ -1626,6 +2069,22 @@
       if (e.key === 'Escape') { e.preventDefault(); closeKnit(false); }
       else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); goStep(state.cur + 1); }
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); goStep(state.cur - 1); }
+      return;
+    }
+    if (editIsOpen()) {
+      if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+      else if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') { e.preventDefault(); applyEdit(); }
+      return;
+    }
+    if (paletteIsOpen()) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (el.palMoreMenu && !el.palMoreMenu.hidden) palMenu(false); else closePalette();
+        return;
+      }
+      if (isField(e.target)) { if (e.key === 'Enter') e.target.blur(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
       return;
     }
     if (e.key === 'Escape' && closeOverlays()) return;

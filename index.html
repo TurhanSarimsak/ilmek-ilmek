@@ -50,6 +50,10 @@
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-1.3 1.3a4 4 0 0 1-5.2.4L7 22.2a2 2 0 0 1-2.8-2.8l7.5-7.5a4 4 0 0 1 .4-5.2L13.4 5z"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
     </defs>
   </svg>
 
@@ -276,8 +280,6 @@
         <input type="text" id="chartTitle" class="title-input" value="Adsız şema" maxlength="60" aria-label="Şema adı">
       </div>
       <div class="etop-tools" role="toolbar" aria-label="Düzenleme araçları">
-        <button type="button" class="tbtn toggle-btn" id="toggleLeft" aria-pressed="true" title="Renkler paneli"><svg class="i"><use href="#i-palette"/></svg><span class="lbl">Renkler</span></button>
-        <span class="sep"></span>
         <button type="button" class="tbtn tool" data-tool="pen" id="toolPen" title="Kalem (B)" aria-pressed="false"><svg class="i"><use href="#i-pen"/></svg><span class="lbl">Kalem</span></button>
         <button type="button" class="tbtn tool" data-tool="fill" id="toolFill" title="Kova (G)" aria-pressed="false"><svg class="i"><use href="#i-fill"/></svg><span class="lbl">Kova</span></button>
         <button type="button" class="tbtn tool" data-tool="pick" id="toolPick" title="Damlalık (I)" aria-pressed="false"><svg class="i"><use href="#i-pick"/></svg><span class="lbl">Damlalık</span></button>
@@ -290,6 +292,7 @@
         <button type="button" id="zoomIn" class="tbtn" title="Yakınlaştır"><svg class="i"><use href="#i-plus"/></svg></button>
         <button type="button" id="fitBtn" class="tbtn" title="Ekrana sığdır"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Sığdır</span></button>
         <span class="sep"></span>
+        <button type="button" class="tbtn toggle-btn" id="settingsBtn" aria-pressed="false" aria-controls="settingsDrawer" title="Şema ayarları"><svg class="i"><use href="#i-gear"/></svg><span class="lbl">Ayarlar</span></button>
         <button type="button" class="tbtn toggle-btn" id="toggleRight" aria-pressed="true" title="Talimat paneli"><svg class="i"><use href="#i-list"/></svg><span class="lbl">Talimat</span></button>
       </div>
       <div class="etop-right">
@@ -307,31 +310,29 @@
     </header>
 
     <div class="ebody">
-      <aside class="panel panel-left" id="panelLeft" aria-label="Renkler">
-        <div class="panel-head">
-          <h2>Renkler</h2>
-          <button type="button" class="icon-btn panel-close" data-close-drawer aria-label="Kapat"><svg class="i"><use href="#i-close"/></svg></button>
+      <nav class="cstrip" id="colorStrip" aria-label="Renkler">
+        <div id="stripColors" class="cs-grid" role="listbox" aria-label="Boyama rengi"></div>
+        <div class="cs-tools">
+          <button type="button" id="stripAdd" class="cs-btn" title="Yeni renk ekle">+1</button>
+          <button type="button" id="stripPalette" class="cs-btn" title="Renk paleti"><svg class="i"><use href="#i-palette"/></svg></button>
         </div>
-        <div class="panel-scroll">
-          <p class="muted small panel-note">Boyama rengi için bir renge tıkla. Kutucuğa tıklayıp rengi değiştirebilirsin.</p>
-          <div id="legend" class="legend"></div>
-          <p id="stats" class="stats"></p>
-          <details class="settings-box" id="settingsDetails">
-            <summary>Ayarlar<svg class="i"><use href="#i-chev-d"/></svg></summary>
-            <div id="settingsSlotEditor" class="settings-slot editor-slot"></div>
-          </details>
-        </div>
-      </aside>
+      </nav>
 
       <main id="chartWrap" class="workspace">
         <canvas id="chartCanvas"></canvas>
       </main>
+
+      <section class="print-legend" aria-label="Renk listesi">
+        <h2>Renkler</h2>
+        <div id="legend" class="legend"></div>
+      </section>
 
       <aside class="panel panel-right" id="panelRight" aria-label="Talimatlar">
         <div class="panel-head">
           <h2>Sıra takibi</h2>
           <button type="button" class="icon-btn panel-close" data-close-drawer aria-label="Kapat"><svg class="i"><use href="#i-close"/></svg></button>
         </div>
+        <p id="stats" class="stats"></p>
         <div id="tracker" class="tracker">
           <div class="track-head">
             <strong id="trackLabel">Sıra 1 / 1</strong>
@@ -356,7 +357,114 @@
         <div id="instructions" class="instructions"></div>
       </aside>
     </div>
+    <aside id="settingsDrawer" class="sdrawer" aria-label="Ayarlar">
+      <div class="panel-head">
+        <h2>Ayarlar</h2>
+        <button type="button" class="icon-btn" id="settingsClose" aria-label="Kapat"><svg class="i"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="panel-scroll">
+        <div id="settingsSlotEditor" class="settings-slot editor-slot"></div>
+      </div>
+    </aside>
     <div id="backdrop" class="backdrop" hidden></div>
+  </div>
+
+  <!-- Renk paleti -->
+  <div id="paletteDlg" class="modal" hidden>
+    <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="paletteTitle">
+      <div class="dlg-head">
+        <h2 id="paletteTitle">Renk paleti</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Kapat"><svg class="i"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="dlg-body">
+        <div class="dlg-actions">
+          <button type="button" id="palAdd" class="btn"><svg class="i"><use href="#i-plus"/></svg>Ekle</button>
+          <div class="dropdown">
+            <button type="button" id="palMoreBtn" class="btn" aria-haspopup="true" aria-expanded="false">Diğer<svg class="i chev"><use href="#i-chev-d"/></svg></button>
+            <div id="palMoreMenu" class="menu menu-left" role="menu" hidden>
+              <button type="button" role="menuitem" data-pal="unused">Kullanılmayan renkleri sil</button>
+              <button type="button" role="menuitem" data-pal="sort">Renkleri kullanıma göre sırala</button>
+              <button type="button" role="menuitem" data-pal="abbr">Kısaltmaları sıfırla (A, B, C…)</button>
+            </div>
+          </div>
+        </div>
+        <div class="info-box">
+          <svg class="i"><use href="#i-info"/></svg>
+          <ul>
+            <li>Kısaltma yazılı talimatlarda kullanılır.</li>
+            <li>Açıklama renk listesinde (lejantta) kullanılır.</li>
+            <li>İki rengi birleştirmek için sil butonuna tıkla.</li>
+          </ul>
+        </div>
+        <table class="pal-table">
+          <thead><tr><th class="c-sw"></th><th class="c-abbr">Kısaltma</th><th class="c-name">Açıklama</th><th class="c-count">Adet</th><th class="c-move"><span class="sr">Sırala</span></th><th class="c-edit"><span class="sr">Düzenle</span></th><th class="c-del"><span class="sr">Sil</span></th></tr></thead>
+          <tbody id="palBody"></tbody>
+        </table>
+      </div>
+      <div class="dlg-foot">
+        <span class="grow"></span>
+        <button type="button" class="btn btn-primary" data-close-modal>Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rengi düzenle -->
+  <div id="editDlg" class="modal modal-top" hidden>
+    <div class="dialog dialog-edit" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+      <div class="dlg-head">
+        <h2 id="editTitle">Rengi düzenle</h2>
+        <button type="button" class="icon-btn" id="edClose" aria-label="Kapat"><svg class="i"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="desc">Açıklama</button>
+        <button type="button" role="tab" data-tab="color">Renk</button>
+        <button type="button" role="tab" data-tab="sym">Sembol</button>
+      </div>
+      <div class="dlg-body">
+        <div class="ed-preview">
+          <span id="edSwatch" class="ed-swatch"></span>
+          <span class="ed-prev-text"><strong id="edPrevName"></strong><small id="edPrevMeta" class="muted"></small></span>
+        </div>
+        <div class="tab-pane" data-pane="desc">
+          <div class="field">
+            <label for="edAbbr">Yazılı talimatlarda kullanılan kısaltma</label>
+            <input type="text" id="edAbbr" maxlength="6" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="edName">Renk listesinde (lejantta) kullanılan açıklama</label>
+            <input type="text" id="edName" maxlength="40" autocomplete="off">
+          </div>
+        </div>
+        <div class="tab-pane" data-pane="color">
+          <div class="color-pick">
+            <div id="presetGrid" class="preset-grid" aria-label="Hazır renkler"></div>
+            <div class="hsv">
+              <div id="svBox" class="sv-box" aria-label="Doygunluk ve parlaklık"><span id="svDot" class="sv-dot"></span></div>
+              <div id="hueBar" class="hue-bar" aria-label="Renk tonu"><span id="hueDot" class="hue-dot"></span></div>
+              <div class="hex-row">
+                <label for="edHex">Hex</label>
+                <input type="text" id="edHex" maxlength="7" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-pane" data-pane="sym">
+          <p class="hint">Şemadaki karelerin içinde görünen işaret.</p>
+          <div id="symGrid" class="sym-grid"></div>
+          <div class="field sym-custom">
+            <label for="edSym">Başka bir karakter</label>
+            <input type="text" id="edSym" maxlength="2" autocomplete="off">
+          </div>
+        </div>
+        <div id="edMerge" class="merge-box" hidden></div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" id="edDelete" class="btn btn-danger">Sil</button>
+        <span class="grow"></span>
+        <button type="button" id="edCancel" class="btn">İptal</button>
+        <button type="button" id="edApply" class="btn btn-primary">Uygula</button>
+      </div>
+    </div>
   </div>
 
   <input type="file" id="importFile" accept=".json,application/json" hidden>
