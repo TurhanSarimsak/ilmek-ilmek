@@ -455,3 +455,10 @@ body.knit-open { overflow: hidden; }
   .row-line.current { background: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Sıra takibi kapalı: talimatlar düz liste */
+.row-line { cursor: default; padding-left: 8px; }
+.row-line::before { display: none; }
+.row-line:hover, .row-line.current { background: none; }
+.row-line.done { color: inherit; }
+.row-line.done b { text-decoration: none; }

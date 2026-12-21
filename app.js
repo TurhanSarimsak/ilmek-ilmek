@@ -18,7 +18,7 @@
     'blankW', 'blankH', 'blankBtn', 'blankNote',
     'startView', 'editorView', 'sideNav', 'navToggle', 'topTitle', 'topUpload', 'crumbCurrent', 'projectsList',
     'tileSaved', 'tileSavedDesc', 'tileCurrent', 'settingsForm', 'settingsSlotWizard', 'settingsSlotEditor',
-    'wizPreview', 'wizStats', 'backBtn', 'chartTitle', 'toggleRight', 'backdrop', 'settingsBtn', 'settingsDrawer', 'settingsClose',
+    'wizPreview', 'wizStats', 'colorMode', 'colorsField', 'backBtn', 'chartTitle', 'toggleRight', 'backdrop', 'settingsBtn', 'settingsDrawer', 'settingsClose',
     'stripColors', 'stripAdd', 'stripPalette', 'paletteDlg', 'palAdd', 'palMoreBtn', 'palMoreMenu', 'palBody',
     'editDlg', 'editTitle', 'edClose', 'edSwatch', 'edPrevName', 'edPrevMeta', 'edAbbr', 'edName', 'presetGrid', 'svBox', 'svDot',
     'hueBar', 'hueDot', 'edHex', 'symGrid', 'edSym', 'edMerge', 'edDelete', 'edCancel', 'edApply',
@@ -63,6 +63,7 @@
   const UNDO_LIMIT = 50;
   const MAX_COLORS = 250;
   const HIGHLIGHT = '#D6336C';
+  const SHOW_TRACKER = false; // sıra takibi kapalı: şemada vurgu, tamamlandı işareti yok
 
   const COLOR_NAMES = [
     ['Beyaz', 255, 255, 255], ['Siyah', 20, 20, 20], ['Kırmızı', 210, 30, 40], ['Bordo', 120, 20, 35],
@@ -149,6 +150,7 @@
     if (el.heightInput && locked() && H && document.activeElement !== el.heightInput) el.heightInput.value = H;
     if (el.fitWrap) el.fitWrap.hidden = locked();
     if (el.colorsOut) el.colorsOut.textContent = isFilet() ? '2' : String(num(el.colorsInput, 8));
+    if (el.colorsField) el.colorsField.hidden = isBW() || isFilet();
   }
 
   /* ---------- Görsel yükleme ---------- */
@@ -464,6 +466,29 @@
   }
 
   /* ---------- Oluşturma ---------- */
+  // Pikselleri griye çevirir ve Otsu eşiğini orta griye kaydırır
+  function bwPrepare(px, n) {
+    const hist = new Float64Array(256), gray = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = 0.299 * px[i * 3] + 0.587 * px[i * 3 + 1] + 0.114 * px[i * 3 + 2];
+      gray[i] = v; hist[Math.round(v)]++;
+    }
+    let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sB = 0, wB = 0, best = 0, T = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue;
+      const wF = n - wB; if (!wF) break;
+      sB += t * hist[t];
+      const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > best) { best = v; T = t + 0.5; }
+    }
+    // mapPixels Lab'de en yakını seçer: L=50 sınırı ≈ sRGB 119
+    for (let i = 0; i < n; i++) {
+      const g = clamp(gray[i] - T + 119, 0, 255);
+      px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = g;
+    }
+  }
+  function isBW() { return !el.colorMode || el.colorMode.value !== 'color'; }
   function generate() {
     if (!state.img) { toast('Önce bir fotoğraf yükle'); return; }
     if (state.edited && !state.warnedEdit) {
@@ -475,9 +500,18 @@
     const { W, H } = gridSize();
     const n = W * H;
     const px = adjust(sampleImage(W, H), n);
+    const bw = isBW();
     const k = isFilet() ? 2 : clamp(Math.round(num(el.colorsInput, 8)), 2, 24);
-    const pal = kmeans(px, n, k);
-    const grid = mapPixels(px, W, H, pal, checked(el.ditherInput, false));
+    let pal, grid;
+    if (bw) {
+      // Siyah-beyaz: renge değil parlaklığa bak; Otsu eşiği ile saf siyah / saf beyaz
+      bwPrepare(px, n);
+      pal = [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }];
+      grid = mapPixels(px, W, H, pal, checked(el.ditherInput, false));
+    } else {
+      pal = kmeans(px, n, k);
+      grid = mapPixels(px, W, H, pal, checked(el.ditherInput, false));
+    }
     setPalette(finalizePalette(grid, pal));
     state.grid = grid; state.W = W; state.H = H;
     recount();
@@ -508,7 +542,7 @@
   function blankChart() {
     const W = clamp(Math.round(num(el.blankW, 30)), 5, 200);
     const H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
-    loadGrid(W, H, new Uint8Array(W * H), [{ r: 255, g: 255, b: 255 }, { r: 20, g: 20, b: 20 }], 1);
+    loadGrid(W, H, new Uint8Array(W * H), [{ r: 255, g: 255, b: 255 }, { r: 0, g: 0, b: 0 }], 1);
     if (el.chartTitle) el.chartTitle.value = 'Adsız şema';
     enterEditor(true);
     setTool('pen');
@@ -633,7 +667,7 @@
       }
     }
     // Tamamlanan adımlar: beyaz örtü
-    if (opt.overlay && state.done.size) {
+    if (SHOW_TRACKER && opt.overlay && state.done.size) {
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         if (state.done.has(stepOf(x, y))) ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
@@ -663,7 +697,7 @@
       for (let y = 0; y <= H; y++) if ((H - y) % 10 === 0 || y === 0 || y === H) ctx.fillRect(x0, y0 + y * cell - (y === H ? bw - px : 0), gw, bw);
     }
     // Takip edilen sıra
-    if (opt.overlay && state.cur >= 0 && state.cur < stepCount()) {
+    if (SHOW_TRACKER && opt.overlay && state.cur >= 0 && state.cur < stepCount()) {
       ctx.lineWidth = 2.5; ctx.strokeStyle = HIGHLIGHT;
       if (isC2C()) {
         stepCells(state.cur).forEach(([x, y]) => ctx.strokeRect(x0 + x * cell + 1, y0 + y * cell + 1, cell - 2, cell - 2));
@@ -758,9 +792,9 @@
       parts.push('<li class="row-line' + (state.done.has(s) ? ' done' : '') + '" data-i="' + s + '">' + head + stepText(s, true) + '</li>');
     }
     let intro;
-    if (c2c) intro = 'Sağ alt köşeden başla. Her çapraz, şemadaki bir köşegendir. Bitirdiğin satıra tıkla.';
-    else if (isFilet()) intro = '1. sıra en alttadır. Dolu kare: 3 çubuk; boş kare: 1 çubuk + 2 zincir. Bitirdiğin sıraya tıkla.';
-    else intro = '1. sıra en alttaki sıradır ve sağdan sola okunur; her sırada yön değişir. Bitirdiğin sıraya tıkla.';
+    if (c2c) intro = 'Sağ alt köşeden başla. Her çapraz, şemadaki bir köşegendir.';
+    else if (isFilet()) intro = '1. sıra en alttadır. Dolu kare: 3 çubuk; boş kare: 1 çubuk + 2 zincir.';
+    else intro = '1. sıra en alttaki sıradır ve sağdan sola okunur; her sırada yön değişir.';
     el.instructions.innerHTML = '<p class="hint">' + intro + '</p><ol>' + parts.join('') + '</ol>';
     updateProgress();
   }
@@ -1049,7 +1083,7 @@
   }
 
   /* ---------- Proje kaydet / yükle ---------- */
-  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput', 'stitchType'];
+  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'symbolsInput', 'gridInput', 'numbersInput', 'stitchType'];
   function projectData() {
     const settings = {};
     SETTINGS.forEach((k) => { const n = el[k]; if (n) settings[k] = n.type === 'checkbox' ? n.checked : n.value; });
@@ -1154,6 +1188,7 @@
   });
 
   ['widthInput', 'colorsInput', 'brightnessInput', 'contrastInput'].forEach((k) => on(el[k], 'input', scheduleGenerate));
+  on(el.colorMode, 'change', scheduleGenerate);
   on(el.heightInput, 'input', () => { widthFromHeight(); scheduleGenerate(); });
   on(el.lockRatio, 'change', () => { updateHeightOut(); scheduleGenerate(); });
   on(el.fitMode, 'change', scheduleGenerate);
@@ -2030,7 +2065,7 @@
   // Talimatlar
   on(el.instructions, 'click', (e) => {
     const li = e.target.closest('li.row-line');
-    if (!li) return;
+    if (!li || !SHOW_TRACKER) return;
     const i = +li.dataset.i;
     if (state.done.has(i)) state.done.delete(i); else state.done.add(i);
     saveDone(); renderChart(); updateTracker(false);

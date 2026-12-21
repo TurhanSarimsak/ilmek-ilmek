@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
-<body class="view-start">
+<body class="view-start right-collapsed">
   <!-- Simge seti -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
@@ -176,6 +176,13 @@
                     </div>
                     <p id="sizeNote" class="hint"></p>
                     <div class="field">
+                      <label for="colorMode">Renk</label>
+                      <select id="colorMode">
+                        <option value="bw" selected>Siyah - beyaz</option>
+                        <option value="color">Renkli</option>
+                      </select>
+                    </div>
+                    <div class="field" id="colorsField" hidden>
                       <label for="colorsInput">Renk sayısı <output id="colorsOut" class="pill">8</output></label>
                       <input type="range" id="colorsInput" min="2" max="24" value="8">
                     </div>
@@ -329,11 +336,11 @@
 
       <aside class="panel panel-right" id="panelRight" aria-label="Talimatlar">
         <div class="panel-head">
-          <h2>Sıra takibi</h2>
+          <h2>Talimatlar</h2>
           <button type="button" class="icon-btn panel-close" data-close-drawer aria-label="Kapat"><svg class="i"><use href="#i-close"/></svg></button>
         </div>
         <p id="stats" class="stats"></p>
-        <div id="tracker" class="tracker">
+        <div id="tracker" class="tracker" hidden>
           <div class="track-head">
             <strong id="trackLabel">Sıra 1 / 1</strong>
             <span id="trackDir" class="track-dir"></span>
@@ -351,8 +358,7 @@
           </div>
         </div>
         <div class="instr-head">
-          <h3>Talimatlar</h3>
-          <button type="button" id="resetProgress" class="link-btn">İlerlemeyi sıfırla</button>
+          <button type="button" id="resetProgress" class="link-btn" hidden>İlerlemeyi sıfırla</button>
         </div>
         <div id="instructions" class="instructions"></div>
       </aside>
