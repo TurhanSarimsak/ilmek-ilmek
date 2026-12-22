@@ -22,7 +22,8 @@
     'wizPreview', 'wizStats', 'colorMode', 'colorsField', 'backBtn', 'chartTitle', 'toggleRight', 'backdrop', 'settingsBtn', 'settingsDrawer', 'settingsClose',
     'stripColors', 'stripAdd', 'stripPalette', 'paletteDlg', 'palAdd', 'palMoreBtn', 'palMoreMenu', 'palBody',
     'editDlg', 'editTitle', 'edClose', 'edSwatch', 'edPrevName', 'edPrevMeta', 'edAbbr', 'edName', 'presetGrid', 'svBox', 'svDot',
-    'hueBar', 'hueDot', 'edHex', 'symGrid', 'edSym', 'edMerge', 'edDelete', 'edCancel', 'edApply'
+    'hueBar', 'hueDot', 'edHex', 'symGrid', 'edSym', 'edMerge', 'edDelete', 'edCancel', 'edApply',
+    'aidaInput', 'strandsInput', 'fabricInput', 'lookInput', 'lookBtn', 'pageTitle', 'tileXsSaved', 'tileXsSavedDesc'
   ].forEach((id) => { el[id] = $(id); });
   const on = (node, ev, fn, opts) => { if (node) node.addEventListener(ev, fn, opts); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -52,14 +53,15 @@
   }
 
   /* ---------- Sabitler ---------- */
-  const ROWS_FACTOR = { sc: 1, hdc: 0.8, c2c: 1, tss: 1.2, filet: 1 };
+  const ROWS_FACTOR = { sc: 1, hdc: 0.8, c2c: 1, tss: 1.2, filet: 1, xs: 1 };
   const CM_PER_STITCH = { sc: 3, hdc: 4, c2c: 10, tss: 3, filet: 12 };
   // Bir ilmeğin yaklaşık genişlik × yüksekliği (cm)
   const SIZE_CM = { sc: [0.6, 0.55], hdc: [0.6, 0.75], c2c: [1.3, 1.3], tss: [0.6, 0.5], filet: [1.2, 1.2] };
-  const STITCH_NAMES = { sc: 'Sık iğne', hdc: 'Yarım çubuk', c2c: 'Köşeden köşeye (C2C)', tss: 'Tunus işi', filet: 'Filet' };
+  const STITCH_NAMES = { sc: 'Sık iğne', hdc: 'Yarım çubuk', c2c: 'Köşeden köşeye (C2C)', tss: 'Tunus işi', filet: 'Filet', xs: 'Kanaviçe' };
   const SYMBOLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const STORE_TRACK = 'ilmek-ilmek-takip';
   const STORE_PROJECT = 'ilmek-ilmek-proje';
+  const STORE_XS = 'ilmek-ilmek-kanavice';
   const UNDO_LIMIT = 50;
   const MAX_COLORS = 250;
   const HIGHLIGHT = '#D6336C';
@@ -68,6 +70,8 @@
     on: false, mode: 'row', frame: 'black', dim: 'done', dark: 0.55, panel: 'none',
     keep: true, autoNext: true, click: 'set', vdir: 'up', hdir: 'alt-rtl'
   };
+  // Kanaviçe şeması kitap gibi okunur: üstten alta, soldan sağa
+  const trDefaults = () => Object.assign({}, TR_DEFAULT, isXS() ? { vdir: 'down', hdir: 'ltr' } : {});
   const TR_DARK_STEPS = [0.3, 0.45, 0.6, 0.75];
 
   const COLOR_NAMES = [
@@ -136,6 +140,70 @@
   /* ---------- Boyut ---------- */
   function stitch() { return (el.stitchType && ROWS_FACTOR[el.stitchType.value] !== undefined) ? el.stitchType.value : 'sc'; }
   function isFilet() { return stitch() === 'filet'; }
+
+  /* ---------- Kanaviçe ---------- */
+  function isXS() { return stitch() === 'xs'; }
+  const unit = () => (isXS() ? 'çarpı' : 'ilmek');
+  const aida = () => clamp(Math.round(num(el.aidaInput, 14)), 6, 40);
+  function sizeCm() { const a = 2.54 / aida(); return isXS() ? [a, a] : SIZE_CM[stitch()]; }
+  const cm1 = (v) => v.toFixed(1).replace('.', ',');
+  function sizeText(W, H) {
+    const s = sizeCm();
+    return isXS() ? cm1(W * s[0]) + ' × ' + cm1(H * s[1]) + ' cm' : Math.round(W * s[0]) + ' × ' + Math.round(H * s[1]) + ' cm';
+  }
+  // Boş kumaş kalacak renk: beyaza yakın en açık renk (yoksa -1)
+  function fabricIdx() {
+    if (!isXS() || !state.palette.length || !checked(el.fabricInput, true)) return -1;
+    const i = emptyIdx();
+    return lum(state.palette[i]) > 225 ? i : -1;
+  }
+  function stitchTotal() {
+    const f = fabricIdx();
+    return state.W * state.H - (f >= 0 ? state.palette[f].count : 0);
+  }
+  // Bir çarpı ≈ önde 2 çapraz + arkada 2 düz geçiş; %30 pay. Çile: 8 m, 6 kat.
+  function skeins(count) {
+    const cm = count * (2.54 / aida()) * (2 * Math.SQRT2 + 2) * 1.3 * clamp(num(el.strandsInput, 2), 1, 6) / 6;
+    return count ? Math.max(1, Math.ceil(cm / 800)) : 0;
+  }
+  function yarnText(count) { return isXS() ? '~' + fmt(skeins(count)) + ' çile' : '~' + meters(count) + ' m'; }
+  function yarnTotal() {
+    if (!isXS()) return '~' + meters(state.W * state.H) + ' m iplik';
+    const f = fabricIdx();
+    return '~' + fmt(state.palette.reduce((a, c, i) => a + (i === f ? 0 : skeins(c.count)), 0)) + ' çile iplik';
+  }
+
+  // Bölümler (örgü / kanaviçe) kendi ayarlarını hatırlar
+  const CRAFT_KEYS = ['stitchType', 'colorMode', 'colorsInput', 'widthInput', 'symbolsInput', 'lookInput'];
+  const craftPrefs = {
+    orgu: null,
+    kanavice: { stitchType: 'xs', colorMode: 'color', colorsInput: '12', widthInput: '80', symbolsInput: true, lookInput: false }
+  };
+  let chartCraft = 'orgu'; // açık şema hangi bölüme ait
+  const craft = () => (isXS() ? 'kanavice' : 'orgu');
+  function setCraft(name) {
+    if (name !== craft()) {
+      const old = {};
+      CRAFT_KEYS.forEach((k) => { const n = el[k]; if (n) old[k] = n.type === 'checkbox' ? n.checked : n.value; });
+      craftPrefs[craft()] = old;
+      clearTimeout(debounceTimer);
+      const p = craftPrefs[name] || { stitchType: 'sc', symbolsInput: false, lookInput: false };
+      Object.keys(p).forEach((k) => { const n = el[k]; if (n) { if (n.type === 'checkbox') n.checked = p[k]; else n.value = p[k]; } });
+    }
+    craftUI();
+  }
+  function craftUI() {
+    const xs = isXS();
+    document.body.classList.toggle('craft-xs', xs);
+    document.querySelectorAll('.u-name').forEach((n) => { n.textContent = unit(); });
+    if (el.pageTitle) el.pageTitle.textContent = currentStep === 'start' ? 'Yeni şema oluştur' : xs ? 'Yeni kanaviçe şeması' : 'Yeni örgü şeması';
+    if (el.lookBtn) {
+      el.lookBtn.setAttribute('aria-pressed', String(checked(el.lookInput, false)));
+      const l = el.lookBtn.querySelector('.lbl'); if (l) l.textContent = xs ? 'Çarpı görünümü' : 'İlmek görünümü';
+      el.lookBtn.title = (xs ? 'Çarpıları' : 'İlmekleri') + ' göster (V)';
+    }
+    updateHeightOut();
+  }
   function gridSize() {
     const W = clamp(Math.round(num(el.widthInput, 50)), 10, 200);
     if (!state.img) return { W, H: 0 };
@@ -153,9 +221,10 @@
   function updateHeightOut() {
     const { W, H } = gridSize();
     if (el.sizeNote) {
-      const sz = SIZE_CM[stitch()];
-      el.sizeNote.textContent = H ? W + ' ilmek × ' + H + ' sıra · toplam ' + fmt(W * H) + ' ilmek · yaklaşık ' +
-        Math.round(W * sz[0]) + ' × ' + Math.round(H * sz[1]) + ' cm' : '';
+      const s = sizeCm(), u = unit();
+      el.sizeNote.textContent = H ? W + ' ' + u + ' × ' + H + ' sıra · toplam ' + fmt(W * H) + ' ' + u + ' · yaklaşık ' + sizeText(W, H) +
+        // Çerçeve için her kenarda 7 cm pay
+        (isXS() ? ' · kesilecek kumaş en az ' + Math.ceil(W * s[0] + 14) + ' × ' + Math.ceil(H * s[1] + 14) + ' cm' : '') : '';
     }
     if (el.heightInput && locked() && H && document.activeElement !== el.heightInput) el.heightInput.value = H;
     if (el.fitWrap) el.fitWrap.hidden = locked();
@@ -525,6 +594,7 @@
     state.grid = grid; state.W = W; state.H = H;
     recount();
     state.selected = 0;
+    chartCraft = craft();
     loadTr();
     showChart();
     renderAll();
@@ -541,6 +611,7 @@
     setPalette(pal); recount();
     state.selected = clamp(selected || 0, 0, state.palette.length - 1);
     state.edited = false;
+    chartCraft = craft();
     loadTr();
     updateHeightOut();
     showChart(); renderAll();
@@ -628,7 +699,9 @@
   }
   function stepText(s, html, names) {
     if (isFilet()) return filetRuns(stepCells(s)).map((r) => r.n + (r.full ? ' dolu' : ' boş')).join(', ');
+    const fab = fabricIdx();
     return runs(stepCells(s)).map((r) => {
+      if (r.c === fab) return r.n + ' boş';
       const c = state.palette[r.c], label = names ? c.name : c.abbr;
       const dot = html ? '<span class="dot" style="background:' + c.hex + '"></span>' : '';
       return dot + r.n + ' ' + (html ? esc(label) : label);
@@ -639,7 +712,7 @@
   function trKey() { return state.W + 'x' + state.H + ':' + chartName(); }
   function trData() { return { tr: Object.assign({}, state.tr), cur: state.cur, st: state.st }; }
   function trApplyData(d) {
-    state.tr = Object.assign({}, TR_DEFAULT, (d && d.tr) || {});
+    state.tr = Object.assign(trDefaults(), (d && d.tr) || {});
     state.cur = clamp((d && d.cur) | 0, 0, Math.max(0, stepCount() - 1));
     state.st = clamp((d && d.st) | 0, 0, Math.max(0, stepCells(state.cur).length - 1));
   }
@@ -662,6 +735,60 @@
     } catch (e) { /* yok say */ }
   }
 
+  /* ---------- İlmek görünümü ---------- */
+  // Şekiller 0–1 birimlik karede; canvas ve SVG aynı çizgileri kullanır: [yol, kalınlık, ton]
+  const V_LOOK = [['M.17 .13L.5 .86', 0.24, 'base'], ['M.83 .13L.5 .86', 0.24, 'base'], ['M.15 .16L.45 .82', 0.05, 'light'], ['M.85 .16L.55 .82', 0.05, 'light']];
+  const LOOKS = {
+    sc: V_LOOK,
+    hdc: [['M.08 .1H.92', 0.17, 'base'], ['M.2 .32L.5 .9', 0.25, 'base'], ['M.8 .32L.5 .9', 0.25, 'base'], ['M.1 .07H.9', 0.05, 'light']],
+    tss: [['M.06 .88H.94', 0.14, 'base'], ['M.5 .1V.9', 0.36, 'base'], ['M.42 .12V.86', 0.07, 'light']],
+    c2c: [['M.06 .12H.94', 0.15, 'base'], ['M.18 .2V.92', 0.17, 'base'], ['M.5 .2V.92', 0.17, 'base'], ['M.82 .2V.92', 0.17, 'base'], ['M.08 .09H.92', 0.04, 'light']],
+    filet: [['M.02 .08H.98', 0.12, 'base'], ['M.12 .1V.98', 0.13, 'base'], ['M.38 .1V.98', 0.13, 'base'], ['M.64 .1V.98', 0.13, 'base'], ['M.9 .1V.98', 0.13, 'base']],
+    filetEmpty: [['M.02 .08H.98', 0.12, 'base'], ['M.06 .1V.98', 0.13, 'base']],
+    xs: [['M.17 .83L.83 .17', 0.27, 'dark'], ['M.17 .17L.83 .83', 0.27, 'base'], ['M.2 .15L.84 .79', 0.05, 'light']],
+    xsEmpty: []
+  };
+  const FABRIC = { r: 247, g: 243, b: 232 };
+  const mix = (c, t, k) => ({ r: Math.round(c.r + (t - c.r) * k), g: Math.round(c.g + (t - c.g) * k), b: Math.round(c.b + (t - c.b) * k) });
+  const lookOn = () => checked(el.lookInput, false);
+  // Bir palet renginin ilmek görünümü: zemin + çizgiler
+  function lookOf(i) {
+    const c = state.palette[i], s = stitch(), dark = lum(c) < 60;
+    const tone = { base: hex(c), dark: hex(dark ? mix(c, 255, 0.16) : mix(c, 0, 0.2)), light: hex(mix(c, 255, dark ? 0.3 : 0.45)) };
+    let shape = LOOKS[s], bg = hex(dark ? mix(c, 255, 0.2) : mix(c, 0, lum(c) > 200 ? 0.22 : 0.32));
+    if (s === 'xs') {
+      bg = hex(FABRIC);
+      if (i === fabricIdx()) shape = LOOKS.xsEmpty;
+    } else if (s === 'filet') {
+      // Filet tek renk iplikle örülür: boş karede de aynı iplik
+      const e = emptyIdx(), y = i === e ? state.palette.findIndex((_, k) => k !== e) : i;
+      const yc = y >= 0 ? state.palette[y] : { r: 90, g: 90, b: 90 };
+      tone.base = hex(yc); bg = '#FFFFFF';
+      if (i === e) shape = LOOKS.filetEmpty;
+    }
+    return { bg, holes: s === 'xs', lines: shape.map(([d, w, t]) => ({ d, w, color: tone[t] })) };
+  }
+  function lookSprite(i, size) {
+    const cv = document.createElement('canvas'), L = lookOf(i);
+    cv.width = cv.height = size;
+    const c = cv.getContext('2d');
+    c.scale(size, size);
+    c.fillStyle = L.bg; c.fillRect(0, 0, 1, 1);
+    if (L.holes) {
+      c.fillStyle = 'rgba(90,80,60,0.35)';
+      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 0.1, 0, 7); c.fill(); });
+    }
+    c.lineCap = 'round';
+    L.lines.forEach((l) => { c.strokeStyle = l.color; c.lineWidth = l.w; c.stroke(new Path2D(l.d)); });
+    return cv;
+  }
+
+  // Kalın çizgi ve numara düzeni: örgüde sağ alttan, kanaviçede sol üstten sayılır
+  const boldCol = (x) => (isXS() ? x : state.W - x) % 10 === 0 || x === 0 || x === state.W;
+  const boldRow = (y) => (isXS() ? y : state.H - y) % 10 === 0 || y === 0 || y === state.H;
+  const rowOfNo = (r) => (isXS() ? r - 1 : state.H - r);
+  const colOfNo = (c) => (isXS() ? c - 1 : state.W - c);
+
   /* ---------- Şema çizimi ---------- */
   // Ekran pikseline oturan hücre boyu: kenarlar iki piksel arasına düşüp bulanıklaşmasın
   function screenDpr() { return window.devicePixelRatio || 1; }
@@ -679,16 +806,21 @@
     const filet = isFilet(), empty = emptyIdx();
     // opt.region: yalnızca bu hücre aralığı çizilir (boyarken yerel yenileme)
     const R = opt.region || { x0: 0, y0: 0, x1: W, y1: H };
+    const xs = isXS(), fab = fabricIdx();
+    const spx = Math.round(cell * (opt.dpr || 1)), look = lookOn() && spx >= 6;
+    const sprites = look ? palette.map((_, i) => lookSprite(i, spx)) : null;
     for (let y = R.y0; y < R.y1; y++) {
       for (let x = R.x0; x < R.x1; x++) {
+        if (look) { ctx.drawImage(sprites[grid[y * W + x]], x0 + x * cell, y0 + y * cell, cell, cell); continue; }
         ctx.fillStyle = cellFill(grid[y * W + x], empty);
         ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
       }
     }
-    if (opt.symbols && !filet && cell >= 10) {
+    if (opt.symbols && !filet && !look && cell >= 10) {
       ctx.font = '600 ' + Math.round(cell * 0.6) + 'px system-ui, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (let y = R.y0; y < R.y1; y++) for (let x = R.x0; x < R.x1; x++) {
+        if (grid[y * W + x] === fab) continue;
         const c = palette[grid[y * W + x]];
         ctx.fillStyle = lum(c) > 140 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.9)';
         ctx.fillText(c.sym, x0 + x * cell + cell / 2, y0 + y * cell + cell / 2 + 0.5);
@@ -702,14 +834,14 @@
       const dk = (x, y) => {
         if (x < 0 || y < 0 || x >= W || y >= H) return null;
         const v = grid[y * W + x];
+        if (xs && look) return false;
         if (filet && v === empty) return false;
         return lumP[v] < 110;
       };
       // Kenarın iki yanındaki (var olan) hücrelerin hepsi koyuysa true
       const darkEdge = (a, b) => (a !== false && b !== false) && (a === true || b === true);
       const bw = Math.max(2 * px, Math.round(1.5 / px) * px);
-      const boldX = (x) => (W - x) % 10 === 0 || x === 0 || x === W;
-      const boldY = (y) => (H - y) % 10 === 0 || y === 0 || y === H;
+      const boldX = boldCol, boldY = boldRow;
       const vx = (x, w) => x0 + x * cell - (x === W ? w - px : 0);
       const hy = (y, w) => y0 + y * cell - (y === H ? w - px : 0);
       const ex0 = R.x0, ex1 = Math.min(W, R.x1), ey0 = R.y0, ey1 = Math.min(H, R.y1);
@@ -726,8 +858,15 @@
           for (let x = ex0; x < ex1; x++) if (darkEdge(dk(x, y - 1), dk(x, y)) === light) ctx.fillRect(x0 + x * cell, hy(y, w), cell, w);
         }
       };
-      if (cell >= 5) { pass(false, false); pass(true, false); }
+      if (cell >= 5 && !look) { pass(false, false); pass(true, false); }
       pass(false, true); pass(true, true);
+      // Kanaviçe: işlemeye ortadan başlanır, orta çizgiler kırmızı
+      if (xs) {
+        const w = Math.max(2 * px, Math.round(2 / px) * px);
+        ctx.fillStyle = 'rgba(214,40,40,0.8)';
+        ctx.fillRect(x0 + Math.floor(W / 2) * cell - w / 2, y0, w, H * cell);
+        ctx.fillRect(x0, y0 + Math.floor(H / 2) * cell - w / 2, W * cell, w);
+      }
     }
     // Sıra takibi: karartma ve çerçeve
     if (opt.overlay && state.tr.on && stepCount()) drawTrack(ctx, x0, y0, cell, R);
@@ -737,15 +876,19 @@
       const step = cell >= font + 4 ? 1 : cell * 5 >= font + 4 ? 5 : 10;
       for (let r = 1; r <= H; r++) {
         if (step > 1 && r % step && r !== 1) continue;
-        const cy = y0 + (H - r) * cell + cell / 2;
-        if (r % 2) { ctx.textAlign = 'left'; ctx.fillText(r, x0 + W * cell + 4, cy); }
+        // Kanaviçede 1. sıra en üsttedir: küçük hücrede numara kesilmesin
+        const cy = Math.max(y0 + rowOfNo(r) * cell + cell / 2, y0 + font / 2 + 1);
+        if (xs) {
+          ctx.textAlign = 'left'; ctx.fillText(r, x0 + W * cell + 4, cy);
+          ctx.textAlign = 'right'; ctx.fillText(r, x0 - 4, cy);
+        } else if (r % 2) { ctx.textAlign = 'left'; ctx.fillText(r, x0 + W * cell + 4, cy); }
         else { ctx.textAlign = 'right'; ctx.fillText(r, x0 - 4, cy); }
       }
       const cstep = cell >= font * 1.6 ? 1 : cell * 5 >= font * 2.2 ? 5 : 10;
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       for (let col = 1; col <= W; col++) {
         if (cstep > 1 && col % cstep && col !== 1) continue;
-        ctx.fillText(col, x0 + (W - col) * cell + cell / 2, y0 + H * cell + 4);
+        ctx.fillText(col, x0 + colOfNo(col) * cell + cell / 2, y0 + H * cell + 4);
       }
     }
   }
@@ -866,7 +1009,7 @@
   }
 
   // Sol renk şeridi
-  function colorTitle(c) { return c.abbr + ' · ' + c.name + ' · ' + fmt(c.count) + ' ilmek'; }
+  function colorTitle(c) { return c.abbr + ' · ' + c.name + ' · ' + fmt(c.count) + ' ' + unit(); }
   function renderStrip() {
     const box = el.stripColors;
     if (!box || !state.grid) return;
@@ -905,6 +1048,7 @@
     else {
       const alt = state.tr.hdir.indexOf('alt') === 0;
       intro = '1. sıra en ' + (state.tr.vdir === 'down' ? 'üstteki' : 'alttaki') + ' sıradır ve ' + stepDir(0) + ' okunur' + (alt ? '; her sırada yön değişir.' : '.');
+      if (isXS()) intro = 'Kumaşın ortasını bul, şemadaki kırmızı çizgilerin kesiştiği yerden işlemeye başla. Aşağıdaki sayım ' + (state.tr.vdir === 'down' ? 'üstten alta' : 'alttan üste') + ' gider. Bütün çarpıların üst ipliği aynı yöne baksın.' + (fabricIdx() >= 0 ? ' "Boş" yazan kareler işlenmez.' : '');
       if (isFilet()) intro += ' Dolu kare: 3 çubuk; boş kare: 1 çubuk + 2 zincir.';
     }
     el.instructions.innerHTML = '<p class="hint">' + intro + '</p><ol>' + parts.join('') + '</ol>';
@@ -1184,12 +1328,11 @@
   }
 
   /* ---------- İstatistik ve tahminler ---------- */
+  const colorCount = () => state.palette.length - (fabricIdx() >= 0 ? 1 : 0);
   function renderStats() {
     if (!el.stats || !state.grid) return;
-    const total = state.W * state.H;
-    const sz = SIZE_CM[stitch()];
-    el.stats.textContent = state.W + ' × ' + state.H + ' (yaklaşık ' + Math.round(state.W * sz[0]) + ' × ' + Math.round(state.H * sz[1]) + ' cm) · ' +
-      fmt(total) + ' ilmek · ' + state.palette.length + ' renk · ~' + meters(total) + ' m iplik';
+    el.stats.textContent = state.W + ' × ' + state.H + ' (' + (isXS() ? aida() + ' ct kumaşta ' : '') + 'yaklaşık ' + sizeText(state.W, state.H) + ') · ' +
+      fmt(stitchTotal()) + ' ' + unit() + ' · ' + colorCount() + ' renk · ' + yarnTotal();
   }
 
   // Sihirbazdaki küçük önizleme
@@ -1215,7 +1358,7 @@
       for (let y = 0; y <= state.H; y++) { ctx.moveTo(0, Math.floor(y * cell) + 0.5); ctx.lineTo(w, Math.floor(y * cell) + 0.5); }
       ctx.stroke();
     }
-    if (el.wizStats) el.wizStats.textContent = state.W + ' × ' + state.H + ' ilmek · ' + state.palette.length + ' renk · ' + STITCH_NAMES[stitch()] + ' · ~' + meters(state.W * state.H) + ' m iplik';
+    if (el.wizStats) el.wizStats.textContent = state.W + ' × ' + state.H + ' ' + unit() + ' · ' + colorCount() + ' renk · ' + STITCH_NAMES[stitch()] + ' · ' + yarnTotal();
   }
 
   /* ---------- Araçlar ---------- */
@@ -1384,15 +1527,16 @@
   }
 
   function subtitle() {
+    if (isXS()) return state.W + ' × ' + state.H + ' çarpı · ' + colorCount() + ' renk · Kanaviçe, ' + aida() + ' ct kumaşta ' + sizeText(state.W, state.H) + ' · ' + clamp(num(el.strandsInput, 2), 1, 6) + ' kat iplik, ' + yarnTotal();
     return state.W + ' × ' + state.H + ' ilmek · ' + state.palette.length + ' renk · ' + STITCH_NAMES[stitch()] + ' · Tahmini iplik: ' + meters(state.W * state.H) + ' m';
   }
   function legendRows() {
-    const filet = isFilet(), empty = emptyIdx();
-    return state.palette.map((c, i) => ({
+    const filet = isFilet(), empty = emptyIdx(), fab = fabricIdx();
+    return state.palette.map((c, i) => i === fab ? { fill: c.hex, ink: 'transparent', sym: '', label: 'Boş kumaş · işlenmez' } : ({
       fill: cellFill(i, empty),
       ink: filet ? 'transparent' : (lum(c) > 140 ? '#000' : '#fff'),
       sym: filet ? '' : c.sym,
-      label: (filet ? (i === empty ? 'Boş' : 'Dolu') + ' · ' : '') + c.name + (!filet && c.abbr !== c.sym ? ' (' + c.abbr + ')' : '') + ' · ' + fmt(c.count) + ' ilmek · ~' + meters(c.count) + ' m'
+      label: (filet ? (i === empty ? 'Boş' : 'Dolu') + ' · ' : '') + c.name + (!filet && c.abbr !== c.sym ? ' (' + c.abbr + ')' : '') + ' · ' + fmt(c.count) + ' ' + unit() + ' · ' + yarnText(c.count)
     }));
   }
 
@@ -1412,9 +1556,19 @@
     out.push('<rect width="100%" height="100%" fill="#fff"/>');
     out.push('<text x="' + pad + '" y="42" font-size="28" font-weight="bold" fill="#222">' + esc(chartName()) + '</text>');
     out.push('<text x="' + pad + '" y="62" font-size="14" fill="#666">' + esc(subtitle()) + '</text>');
+    const look = lookOn(), xsS = isXS(), fabS = fabricIdx();
+    if (look) {
+      out.push('<defs>' + palette.map((_, i) => {
+        const L = lookOf(i);
+        return '<g id="c' + i + '" stroke-linecap="round" fill="none"><rect width="1" height="1" fill="' + L.bg + '"/>' +
+          L.lines.map((l) => '<path d="' + l.d + '" stroke="' + l.color + '" stroke-width="' + l.w + '"/>').join('') + '</g>';
+      }).join('') + '</defs><g transform="translate(' + ox + ' ' + oy + ') scale(' + cell + ')">');
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out.push('<use href="#c' + grid[y * W + x] + '" x="' + x + '" y="' + y + '"/>');
+      out.push('</g>');
+    }
     // Hücreler: aynı renkli yatay parçalar tek dikdörtgen
     out.push('<g shape-rendering="crispEdges">');
-    for (let y = 0; y < H; y++) {
+    for (let y = 0; y < H && !look; y++) {
       let x = 0;
       while (x < W) {
         const v = grid[y * W + x];
@@ -1425,9 +1579,10 @@
       }
     }
     out.push('</g>');
-    if (!filet && checked(el.symbolsInput, false)) {
+    if (!filet && !look && checked(el.symbolsInput, false)) {
       out.push('<g font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="central">');
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (grid[y * W + x] === fabS) continue;
         const c = palette[grid[y * W + x]];
         out.push('<text x="' + (ox + x * cell + cell / 2) + '" y="' + (oy + y * cell + cell / 2) + '" fill="' + (lum(c) > 140 ? '#333' : '#fff') + '">' + esc(c.sym) + '</text>');
       }
@@ -1438,19 +1593,21 @@
     const dkS = (x, y) => {
       if (x < 0 || y < 0 || x >= W || y >= H) return null;
       const v = grid[y * W + x];
-      return (filetS && v === emptyS) ? false : lumS[v] < 110;
+      return (filetS && v === emptyS) || (xsS && look) ? false : lumS[v] < 110;
     };
     const darkE = (a, b) => (a !== false && b !== false) && (a === true || b === true);
     const P = { dt: '', dT: '', lt: '', lT: '' };
     for (let x = 0; x <= W; x++) {
-      const bold = (W - x) % 10 === 0 || x === 0 || x === W;
+      const bold = boldCol(x);
+      if (look && !bold) continue;
       for (let y = 0; y < H; y++) {
         const seg = 'M' + (ox + x * cell) + ' ' + (oy + y * cell) + 'v' + cell;
         P[(darkE(dkS(x - 1, y), dkS(x, y)) ? 'l' : 'd') + (bold ? 'T' : 't')] += seg;
       }
     }
     for (let y = 0; y <= H; y++) {
-      const bold = (H - y) % 10 === 0 || y === 0 || y === H;
+      const bold = boldRow(y);
+      if (look && !bold) continue;
       for (let x = 0; x < W; x++) {
         const seg = 'M' + (ox + x * cell) + ' ' + (oy + y * cell) + 'h' + cell;
         P[(darkE(dkS(x, y - 1), dkS(x, y)) ? 'l' : 'd') + (bold ? 'T' : 't')] += seg;
@@ -1460,16 +1617,18 @@
     if (P.lt) out.push('<path d="' + P.lt + '" stroke="#fff" stroke-opacity="0.5" stroke-width="1" fill="none"/>');
     if (P.dT) out.push('<path d="' + P.dT + '" stroke="#000" stroke-opacity="0.65" stroke-width="1.5" fill="none"/>');
     if (P.lT) out.push('<path d="' + P.lT + '" stroke="#fff" stroke-opacity="0.9" stroke-width="1.5" fill="none"/>');
+    if (xsS) out.push('<path d="M' + (ox + Math.floor(W / 2) * cell) + ' ' + oy + 'v' + (H * cell) + 'M' + ox + ' ' + (oy + Math.floor(H / 2) * cell) + 'h' + (W * cell) + '" stroke="#D62828" stroke-opacity="0.8" stroke-width="2" fill="none"/>');
     // Sıra ve sütun numaraları
     out.push('<g font-size="' + g.font + '" fill="#555" dominant-baseline="central">');
     for (let r = 1; r <= H; r++) {
-      const cy = oy + (H - r) * cell + cell / 2;
-      out.push(r % 2
+      const cy = oy + rowOfNo(r) * cell + cell / 2;
+      if (xsS) out.push('<text x="' + (ox + W * cell + 4) + '" y="' + cy + '">' + r + '</text>');
+      out.push(r % 2 && !xsS
         ? '<text x="' + (ox + W * cell + 4) + '" y="' + cy + '">' + r + '</text>'
         : '<text x="' + (ox - 4) + '" y="' + cy + '" text-anchor="end">' + r + '</text>');
     }
     for (let col = 1; col <= W; col++) {
-      out.push('<text x="' + (ox + (W - col) * cell + cell / 2) + '" y="' + (oy + H * cell + 4 + g.font / 2) + '" text-anchor="middle">' + col + '</text>');
+      out.push('<text x="' + (ox + colOfNo(col) * cell + cell / 2) + '" y="' + (oy + H * cell + 4 + g.font / 2) + '" text-anchor="middle">' + col + '</text>');
     }
     out.push('</g>');
     let ly = titleH + g.h + 30;
@@ -1488,7 +1647,7 @@
   }
 
   /* ---------- Proje kaydet / yükle ---------- */
-  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'gridInput', 'numbersInput', 'stitchType'];
+  const SETTINGS = ['widthInput', 'heightInput', 'lockRatio', 'fitMode', 'colorMode', 'colorsInput', 'brightnessInput', 'contrastInput', 'ditherInput', 'gridInput', 'numbersInput', 'stitchType', 'aidaInput', 'strandsInput', 'fabricInput', 'lookInput'];
   function projectData() {
     const settings = {};
     SETTINGS.forEach((k) => { const n = el[k]; if (n) settings[k] = n.type === 'checkbox' ? n.checked : n.value; });
@@ -1503,10 +1662,15 @@
     if (!d || !Array.isArray(d.grid) || !Array.isArray(d.palette) || !d.palette.length || d.grid.length !== d.W * d.H) return false;
     if (d.grid.some((v) => !(v >= 0 && v < d.palette.length))) return false;
     if (state.grid) pushUndo();
+    // Eski kayıtlarda bu alanlar yok: ilmek görünümü kapalı açılır
+    setCraft(d.settings && d.settings.stitchType === 'xs' ? 'kanavice' : 'orgu');
+    if (el.lookInput) el.lookInput.checked = false;
     Object.keys(d.settings || {}).forEach((k) => {
       const n = el[k]; if (!n || SETTINGS.indexOf(k) < 0) return;
       if (n.type === 'checkbox') n.checked = !!d.settings[k]; else n.value = d.settings[k];
     });
+    chartCraft = craft();
+    craftUI();
     state.img = null; state.src = d.src || null;
     if (el.photoPicked) el.photoPicked.hidden = true;
     document.body.classList.remove('has-photo');
@@ -1536,12 +1700,11 @@
 
   function saveProject() {
     if (!state.grid) { toast('Kaydedilecek bir şema yok'); return; }
-    try { localStorage.setItem(STORE_PROJECT, JSON.stringify(projectData())); toast('Proje bu tarayıcıya kaydedildi'); refreshSaved(); }
+    try { localStorage.setItem(isXS() ? STORE_XS : STORE_PROJECT, JSON.stringify(projectData())); toast('Proje bu tarayıcıya kaydedildi'); refreshSaved(); }
     catch (e) { toast('Kaydedilemedi: tarayıcı depolama alanı dolu. "Dosyaya kaydet"i dene.'); }
   }
-  function loadProject() {
-    let d;
-    try { d = JSON.parse(localStorage.getItem(STORE_PROJECT) || 'null'); } catch (e) { d = null; }
+  function loadProject(key) {
+    const d = savedProject(key);
     if (!d) { toast('Kayıtlı proje bulunamadı'); return; }
     const ok = applyProject(d);
     if (ok) enterEditor(true);
@@ -1558,6 +1721,7 @@
     r.onload = () => {
       let d = null;
       try { d = JSON.parse(r.result); } catch (e) { /* aşağıda */ }
+      if (window.IlmekAmigurumi && window.IlmekAmigurumi.open(d)) { toast('Tarif dosyadan açıldı'); return; }
       const ok = applyProject(d);
       if (ok) enterEditor(true);
       toast(ok ? 'Proje dosyadan açıldı' : 'Bu dosya bir İlmek İlmek projesi değil');
@@ -1603,6 +1767,19 @@
     else if (state.grid) { state.cur = clamp(state.cur, 0, stepCount() - 1); state.st = 0; renderAll(); }
   });
   ['symbolsInput', 'gridInput', 'numbersInput'].forEach((k) => on(el[k], 'change', renderChart));
+  function lookChanged() {
+    craftUI();
+    renderChart();
+    if (lookOn() && state.cell * screenDpr() < 6) toast((isXS() ? 'Çarpıları' : 'İlmekleri') + ' görmek için şemayı yakınlaştır');
+  }
+  on(el.lookInput, 'change', lookChanged);
+  on(el.lookBtn, 'click', () => { el.lookInput.checked = !el.lookInput.checked; lookChanged(); });
+  // Kumaş seyrekleştikçe iplik katı artar
+  on(el.aidaInput, 'change', () => {
+    if (el.strandsInput) el.strandsInput.value = aida() <= 11 ? 3 : aida() >= 18 ? 1 : 2;
+    updateHeightOut(); if (state.grid) { renderAll(); drawPreview(); }
+  });
+  ['strandsInput', 'fabricInput'].forEach((k) => on(el[k], 'change', () => { if (state.grid) { renderAll(); drawPreview(); } }));
   on(el.generateBtn, 'click', () => {
     if (!state.img) { toast('Önce bir fotoğraf yükle'); showStep('photo'); return; }
     clearTimeout(debounceTimer); generate();
@@ -1870,13 +2047,13 @@
     state.cell = Math.max(4, Math.floor(cell * d + 1e-6) / d);
     renderChart();
     w.scrollLeft = 0;
-    w.scrollTop = w.scrollHeight; // 1. sıra en altta
+    w.scrollTop = isXS() ? 0 : w.scrollHeight; // örgüde 1. sıra en altta
   }
 
   /* ---------- Görünümler: başlangıç sihirbazı ve düzenleyici ---------- */
   const CREDIT = 'İlmek İlmek · Turhan Sarımsak tarafından yapıldı';
   const STEP_NAMES = { start: 'Yeni şema', photo: 'Fotoğraftan', settings: 'Şema ayarları', blank: 'Boş şema' };
-  const PAGE_NAMES = { new: 'Yeni şema', projects: 'Projelerim', help: 'Nasıl kullanılır', about: 'Hakkında' };
+  const PAGE_NAMES = { new: 'Yeni şema', projects: 'Projelerim', help: 'Nasıl kullanılır', about: 'Hakkında', amigurumi: 'Amigurumi tarifi' };
   const isEditor = () => state.view === 'editor';
 
   function chartName() { return ((el.chartTitle && el.chartTitle.value) || '').trim() || 'Adsız şema'; }
@@ -1891,8 +2068,8 @@
     return s || 'ilmek-sema';
   }
 
-  function savedProject() {
-    try { return JSON.parse(localStorage.getItem(STORE_PROJECT) || 'null'); } catch (e) { return null; }
+  function savedProject(key) {
+    try { return JSON.parse(localStorage.getItem(key || STORE_PROJECT) || 'null'); } catch (e) { return null; }
   }
   function savedDesc(d) {
     const date = d.saved ? new Date(d.saved).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
@@ -1902,21 +2079,28 @@
     const d = savedProject();
     if (el.tileSaved) el.tileSaved.hidden = !d;
     if (d && el.tileSavedDesc) el.tileSavedDesc.textContent = (d.title || 'Adsız şema') + ' · ' + savedDesc(d);
+    const x = savedProject(STORE_XS);
+    if (el.tileXsSaved) el.tileXsSaved.hidden = !x;
+    if (x && el.tileXsSavedDesc) el.tileXsSavedDesc.textContent = (x.title || 'Adsız şema') + ' · ' + savedDesc(x);
     if (el.tileCurrent) el.tileCurrent.hidden = !state.grid;
+    if (window.IlmekAmigurumi) window.IlmekAmigurumi.refresh();
     if (currentPage === 'projects') renderProjects();
   }
   function renderProjects() {
     const box = el.projectsList;
     if (!box) return;
-    const d = savedProject();
-    if (!d || !Array.isArray(d.grid)) {
+    const list = [[savedProject(), 'continue-saved', 'Örgü şeması'], [savedProject(STORE_XS), 'continue-xs', 'Kanaviçe']].filter(([d]) => d && Array.isArray(d.grid));
+    const ami = window.IlmekAmigurumi ? window.IlmekAmigurumi.listHtml() : '';
+    if (!list.length && !ami) {
       box.innerHTML = '<p class="muted" style="margin:0 0 14px">Henüz kaydedilmiş bir proje yok. Düzenleyicide "Kaydet" düğmesiyle şemanı bu tarayıcıya kaydedebilirsin.</p>' +
         '<button type="button" class="btn btn-primary" data-page-go="new">Yeni şema oluştur</button>';
       return;
     }
-    box.innerHTML = '<div class="proj"><canvas id="projThumb" width="64" height="64"></canvas><div class="proj-info"><strong>' + esc(d.title || 'Adsız şema') +
-      '</strong><small>' + esc(savedDesc(d)) + '</small></div><button type="button" class="btn btn-primary" data-action="continue-saved">Aç</button></div>';
-    const cv = $('projThumb');
+    box.innerHTML = list.map(([d, action, kind]) => '<div class="proj"><canvas width="64" height="64"></canvas><div class="proj-info"><strong>' + esc(d.title || 'Adsız şema') +
+      '</strong><small>' + kind + ' · ' + esc(savedDesc(d)) + '</small></div><button type="button" class="btn btn-primary" data-action="' + action + '">Aç</button></div>').join('') + ami;
+    list.forEach(([d], i) => drawThumb(box.querySelectorAll('canvas')[i], d));
+  }
+  function drawThumb(cv, d) {
     if (!cv) return;
     const cell = Math.max(0.5, Math.min(64 / d.W, 64 / d.H)), ctx = cv.getContext('2d');
     const ox = (64 - d.W * cell) / 2, oy = (64 - d.H * cell) / 2;
@@ -1931,6 +2115,7 @@
   function showPage(name) {
     if (!PAGE_NAMES[name]) return;
     currentPage = name;
+    document.body.classList.toggle('on-ami', name === 'amigurumi');
     document.querySelectorAll('.page').forEach((p) => { p.hidden = p.dataset.page !== name; });
     document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
     if (el.topTitle) el.topTitle.textContent = name === 'new' ? STEP_NAMES[currentStep] : PAGE_NAMES[name];
@@ -1947,8 +2132,11 @@
     document.querySelectorAll('.wstep').forEach((s) => { s.hidden = s.dataset.step !== name; });
     if (el.crumbCurrent) el.crumbCurrent.textContent = STEP_NAMES[name];
     if (el.topTitle) el.topTitle.textContent = STEP_NAMES[name];
-    if (name === 'start') refreshSaved();
+    if (name === 'start') { setCraft('orgu'); refreshSaved(); }
+    craftUI();
     if (name === 'settings') {
+      // Fotoğraf öbür bölümde yüklendiyse şemayı bu bölümün ayarlarıyla hesapla
+      if (chartCraft !== craft()) generate();
       updateHeightOut();
       requestAnimationFrame(drawPreview);
     }
@@ -2030,11 +2218,13 @@
     const act = t.closest('[data-action]');
     if (act) {
       const a = act.dataset.action;
-      if (a === 'photo') showStep(state.img ? 'settings' : 'photo');
+      if (act.dataset.craft) setCraft(act.dataset.craft);
+      if (a === 'photo') showStep(state.img && chartCraft === craft() ? 'settings' : 'photo');
+      else if (a === 'continue-xs') loadProject(STORE_XS);
       else if (a === 'blank') { showStep('blank'); blankNote(); }
       else if (a === 'open-file') { if (el.importFile) el.importFile.click(); }
       else if (a === 'continue-saved') loadProject();
-      else if (a === 'continue-current') enterEditor(false);
+      else if (a === 'continue-current') { setCraft(chartCraft); enterEditor(false); }
       return;
     }
     const back = t.closest('[data-back]');
@@ -2255,7 +2445,7 @@
     if (el.edSwatch) { el.edSwatch.style.background = hex(c); el.edSwatch.style.color = inkOn(c); el.edSwatch.textContent = ed.sym; }
     if (el.edPrevName) el.edPrevName.textContent = (ed.abbr || '?') + ' · ' + (ed.name || colorName(c));
     if (el.edPrevMeta) {
-      const cnt = ed.i >= 0 && state.palette[ed.i] ? fmt(state.palette[ed.i].count) + ' ilmek' : 'yeni renk';
+      const cnt = ed.i >= 0 && state.palette[ed.i] ? fmt(state.palette[ed.i].count) + ' ' + unit() : 'yeni renk';
       el.edPrevMeta.textContent = hex(c) + ' · ' + cnt;
     }
   }
@@ -2470,7 +2660,7 @@
   const blankNote = () => {
     if (!el.blankNote) return;
     const W = clamp(Math.round(num(el.blankW, 30)), 5, 200), H = clamp(Math.round(num(el.blankH, 30)), 5, 200);
-    el.blankNote.textContent = W + ' ilmek × ' + H + ' sıra · toplam ' + fmt(W * H) + ' ilmek';
+    el.blankNote.textContent = W + ' ' + unit() + ' × ' + H + ' sıra · toplam ' + fmt(W * H) + ' ' + unit() + ' · yaklaşık ' + sizeText(W, H);
   };
   on(el.blankW, 'input', blankNote);
   on(el.blankH, 'input', blankNote);
@@ -2513,6 +2703,7 @@
       return;
     }
     if (e.altKey) return;
+    if (k === 'v' && el.lookBtn) { el.lookBtn.click(); return; }
     if (state.tr.on && e.key === 'ArrowUp') { e.preventDefault(); trArrow(true); }
     else if (state.tr.on && e.key === 'ArrowDown') { e.preventDefault(); trArrow(false); }
     else if (k === 'h') setTool('hand');
@@ -2522,8 +2713,12 @@
   });
 
   /* ---------- Başlangıç ---------- */
+  // Amigurumi bölümü (amigurumi.js) bunları kullanır
+  window.Ilmek = { toast, download, esc, showPage, refreshSaved, credit: CREDIT };
+  if (el.lookInput) el.lookInput.checked = false;
+  if (isXS()) el.stitchType.value = 'sc'; // tarayıcı form hafızası
   setTool(null);
-  updateHeightOut();
+  craftUI();
   placeSettings(el.settingsSlotWizard);
   refreshSaved();
 })();

@@ -303,8 +303,9 @@ body.track-on .row-line:hover { background: #f5f6f8; }
 
 /* ---------- Örme modu ---------- */
 
-@media (max-width: 1440px) {
-  #undoBtn .lbl, #redoBtn .lbl, #fitBtn .lbl, .cur-name { display: none; }
+@media (max-width: 1900px) {
+  #undoBtn .lbl, #redoBtn .lbl, #fitBtn .lbl, #backBtn .lbl, #settingsBtn .lbl, #toggleRight .lbl, .cur-name { display: none; }
+  .etop-tools .tool:not(.active) .lbl { display: none; }
   .etop-left { flex-basis: 220px; }
 }
 /* ================= Tablet (769–1180px) ================= */
@@ -445,6 +446,7 @@ body.track-on .row-line:hover { background: #f5f6f8; }
   .pal-table td.t-sw { grid-area: sw; } .pal-table td.t-abbr { grid-area: abbr; } .pal-table td.t-name { grid-area: name; }
   .pal-table td.pal-count { grid-area: cnt; text-align: left; padding: 0 !important; color: var(--muted); font-size: 12.5px; }
   .pal-table td.pal-count::after { content: " ilmek"; }
+  body.craft-xs .pal-table td.pal-count::after { content: " çarpı"; }
   .pal-table td.t-move { grid-area: move; } .pal-table td.t-edit { grid-area: edit; } .pal-table td.t-del { grid-area: del; }
   .pal-table input[type="text"] { height: 40px; font-size: 16px; }
   .pal-table tr.merge-row { display: block; padding: 0 0 10px; }
@@ -510,4 +512,89 @@ body.fs-ui .etop, body.fs-ui .cstrip { display: none !important; }
 }
 @media print { .wsbox { display: block; order: -1; } }
 #trackToggle[aria-pressed="true"] { background: var(--active); color: var(--primary); }
-@media (max-width: 1440px) { #trackSetBtn .lbl { display: none; } }
+@media (max-width: 1900px) { #trackSetBtn .lbl { display: none; } }
+
+/* ================= Bölümler (örgü / kanaviçe / amigurumi) ================= */
+body:not(.craft-xs) .xs-only, body.craft-xs .xs-hide { display: none !important; }
+#lookBtn[aria-pressed="true"] { background: var(--active); color: var(--primary); }
+.craft + .craft { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--border); }
+.craft-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.craft-art { width: 48px; height: 48px; flex-shrink: 0; }
+.craft-title { font-size: 17px; }
+.craft-desc { margin: 0; font-size: 13px; color: var(--muted); }
+.proj + .proj { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.prose h2 { margin: 24px 0 10px; font-size: 16px; }
+.prose h2:first-child { margin-top: 0; }
+
+/* ================= Amigurumi ================= */
+.ami-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+.ami-bar .field { flex: 1 1 150px; }
+.ami-bar .field.wide { flex: 2 1 220px; }
+.ami-out { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.ami-out .hint { margin-left: auto; }
+.ami-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.ami-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 10px; border: 1px solid var(--border); border-radius: 20px; background: var(--white); font-size: 13.5px; font-weight: 600; }
+.ami-tab:hover { border-color: var(--link); }
+.ami-tab[aria-pressed="true"] { border-color: var(--primary); background: var(--active); color: var(--primary); }
+.ami-tab i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); flex-shrink: 0; }
+.ami-tab .ok { color: #2f7a4b; }
+.ami-cols { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ami-side { display: flex; flex-direction: column; gap: 14px; }
+.ami-side input[type="color"] { width: 100%; height: 38px; padding: 3px; border: 1px solid #d1d5db; border-radius: 6px; background: var(--white); }
+.ami-shape { display: flex; align-items: center; justify-content: center; height: 170px; border-radius: var(--radius); background: var(--work); }
+.ami-shape svg { max-width: 90%; max-height: 150px; }
+.ami-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ami-main h2 { font-size: 16px; }
+.ami-count { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px; border-radius: var(--radius); background: var(--active); }
+.ami-now { flex: 1; min-width: 0; }
+.ami-now b { display: block; font-size: 18px; color: var(--primary); }
+.ami-lines { list-style: none; margin: 0; padding: 0; }
+.ami-line { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 8px; border: 0; border-bottom: 1px solid #f0f1f3; background: none; text-align: left; font-size: 14px; }
+.ami-line:hover { background: #f7faff; }
+.ami-line .no { flex: 0 0 78px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ami-line .tx { flex: 1; min-width: 0; }
+.ami-line .tot { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--primary); }
+.ami-line.done { color: var(--muted); }
+.ami-line.done .no::before { content: "✓ "; color: #2f7a4b; }
+.ami-line.now { background: #fff7e0; }
+.ami-note { padding: 8px 10px; margin: 6px 0; border-radius: 6px; background: #f6f1e8; font-size: 13px; }
+.ami-chart svg { display: block; width: 100%; max-width: 620px; height: auto; margin: 8px auto 0; }
+.ami-chart h3 { margin-top: 16px; font-size: 14px; }
+.ami-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.ami-key b { color: var(--text); }
+.ami-steps { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.ami-err { margin: 0; font-size: 12.5px; color: #b42318; }
+.ami-side .btn-row { display: flex; gap: 8px; }
+.ami-side .btn-row .btn { flex: 1; }
+#amiPrint { display: none; }
+@media screen and (max-width: 900px) {
+  .ami-cols { grid-template-columns: minmax(0, 1fr); }
+  /* Dar ekranda hazır tarifte önce sıralar, sonra ölçü formu */
+  .ami-main { display: contents; }
+  .ami-cols.hazir #amiRecipe { order: -1; }
+}
+@media screen and (max-width: 768px) {
+  .ami-tabs { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px 14px; padding: 2px 14px; scrollbar-width: none; }
+  .ami-tab { flex-shrink: 0; min-height: 44px; }
+  .ami-line { min-height: 44px; font-size: 15px; }
+  .ami-line .no { flex-basis: 74px; }
+  .ami-out .btn { flex: 1 1 40%; }
+  .ami-out .hint { margin-left: 0; }
+  .ami-side input[type="color"] { height: 44px; }
+}
+@media print {
+  body.on-ami.view-start #amiPrint { display: block; font-size: 12.5px; }
+  #amiPrint h1 { font-size: 22px; margin-bottom: 2px; }
+  #amiPrint h2 { font-size: 15px; margin: 6mm 0 2mm; }
+  #amiPrint section { break-inside: auto; }
+  #amiPrint h2, #amiPrint h3 { break-after: avoid; }
+  #amiPrint h3 { font-size: 12px; margin-top: 3mm; }
+  #amiPrint ol { margin: 0; padding: 0; list-style: none; }
+  #amiPrint li { padding: 1mm 0; border-bottom: 1px solid #eee; break-inside: avoid; }
+  #amiPrint .steps { list-style: decimal; padding-left: 18px; }
+  #amiPrint svg { width: 90mm; height: auto; display: block; margin: 3mm auto; break-inside: avoid; }
+}
+/* Dar masaüstü: ilmek görünümü düğmesi yalnız simge */
+@media screen and (max-width: 1300px) and (min-width: 769px) { #lookBtn .lbl { display: none; } }
+@media screen and (max-width: 1400px) and (min-width: 769px) { #trackToggle[aria-pressed="true"] ~ #lookBtn .lbl { display: none; } }
+@media screen and (max-width: 1270px) and (min-width: 769px) { #trackToggle .lbl { display: none; } }

@@ -10,19 +10,21 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.svg">
-  <title>İlmek İlmek — Pixel Örgü Şema Oluşturucu</title>
-  <meta name="description" content="Fotoğrafını yükle, saniyeler içinde Türkçe pixel tığ işi örgü şeması oluştur.">
+  <title>İlmek İlmek — Örgü, Kanaviçe ve Amigurumi Şema Oluşturucu</title>
+  <meta name="description" content="Fotoğrafından Türkçe pixel örgü ve kanaviçe şeması oluştur, amigurumi parçaları için sıra sıra tarif çıkar.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="amigurumi.js" defer></script>
 </head>
 <body class="view-start right-collapsed">
   <!-- Simge seti -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
+      <symbol id="i-stitch" viewBox="0 0 24 24"><path d="M4 4l4 7 4-7 4 7 4-7M4 13l4 7 4-7 4 7 4-7"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -87,31 +89,77 @@
       <!-- Yeni şema sihirbazı -->
       <section class="page" id="pageNew" data-page="new">
         <nav class="crumbs" aria-label="Konum"><a href="#" data-page="new">Ana sayfa</a><span>›</span><a href="#" data-page="projects">Şemalar</a><span>›</span><span id="crumbCurrent">Yeni şema</span></nav>
-        <h1 class="page-title">Yeni şema oluştur</h1>
+        <h1 class="page-title" id="pageTitle">Yeni şema oluştur</h1>
 
         <div class="card">
           <!-- Adım: başlangıç -->
           <div class="wstep" data-step="start">
-            <h2 class="step-title">Nasıl başlamak istersin?</h2>
-            <div class="tiles">
-              <button type="button" class="tile" data-action="photo">
+            <h2 class="sr">Ne yapmak istersin?</h2>
+            <section class="craft" aria-labelledby="hOrgu">
+              <div class="craft-head"><svg class="craft-art" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="9" fill="#234a73"/><g fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round"><path d="M9 9l5 9 5-9M29 9l5 9 5-9M19 20l5 9 5-9M9 31l5 9 5-9M29 31l5 9 5-9"/></g><path d="M29 20l5 9 5-9M9 20l5 9 5-9M19 9l5 9 5-9M19 31l5 9 5-9" fill="none" stroke="#7fb0e0" stroke-width="4.4" stroke-linecap="round"/></svg><div><h2 class="craft-title" id="hOrgu">Örgü şeması</h2><p class="craft-desc">Pixel örgü, C2C, filet ve Tunus işi için kareli şema</p></div></div>
+              <div class="tiles">
+              <button type="button" class="tile" data-action="photo" data-craft="orgu">
                 <span class="tile-ico ico-green"><svg class="i"><use href="#i-image"/></svg></span>
                 <span class="tile-text"><strong>Fotoğraftan</strong><small>Fotoğrafını otomatik olarak örgü şemasına çevir</small></span>
                 <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
               </button>
-              <button type="button" class="tile" data-action="blank">
+              <button type="button" class="tile" data-action="blank" data-craft="orgu">
                 <span class="tile-ico ico-blue"><svg class="i"><use href="#i-grid"/></svg></span>
-                <span class="tile-text"><strong>Boş şema</strong><small>Sıfırdan, kendi deseni çiz</small></span>
-                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
-              </button>
-              <button type="button" class="tile" data-action="open-file">
-                <span class="tile-ico ico-yellow"><svg class="i"><use href="#i-file"/></svg></span>
-                <span class="tile-text"><strong>Proje dosyası aç</strong><small>Daha önce indirdiğin .json dosyasını aç</small></span>
+                <span class="tile-text"><strong>Boş şema</strong><small>Sıfırdan, kendi desenini çiz</small></span>
                 <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
               </button>
               <button type="button" class="tile" data-action="continue-saved" id="tileSaved" hidden>
                 <span class="tile-ico ico-purple"><svg class="i"><use href="#i-clock"/></svg></span>
-                <span class="tile-text"><strong>Kayıtlı projeye devam et</strong><small id="tileSavedDesc">Bu tarayıcıda kaydettiğin şema</small></span>
+                <span class="tile-text"><strong>Kayıtlı şemaya devam et</strong><small id="tileSavedDesc">Bu tarayıcıda kaydettiğin şema</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              </div>
+            </section>
+            <section class="craft" aria-labelledby="hXs">
+              <div class="craft-head"><svg class="craft-art" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="9" fill="#f4eddb"/><g stroke-width="3.6" stroke-linecap="round"><path stroke="#b23b3b" d="M15 9l6 6m0-6l-6 6M27 9l6 6m0-6l-6 6M9 15l6 6m0-6l-6 6M21 15l6 6m0-6l-6 6M33 15l6 6m0-6l-6 6M15 21l6 6m0-6l-6 6M27 21l6 6m0-6l-6 6M21 27l6 6m0-6l-6 6"/><path stroke="#2f7a4b" d="M21 34l6 6m0-6l-6 6"/></g></svg><div><h2 class="craft-title" id="hXs">Kanaviçe</h2><p class="craft-desc">Çarpı işi şeması: kumaş ölçüsü, iplik listesi ve orta çizgilerle</p></div></div>
+              <div class="tiles">
+              <button type="button" class="tile" data-action="photo" data-craft="kanavice">
+                <span class="tile-ico ico-green"><svg class="i"><use href="#i-image"/></svg></span>
+                <span class="tile-text"><strong>Fotoğraftan</strong><small>Fotoğrafını kanaviçe şemasına çevir</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              <button type="button" class="tile" data-action="blank" data-craft="kanavice">
+                <span class="tile-ico ico-blue"><svg class="i"><use href="#i-grid"/></svg></span>
+                <span class="tile-text"><strong>Boş kumaş</strong><small>Deseni çarpı çarpı kendin çiz</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              <button type="button" class="tile" data-action="continue-xs" id="tileXsSaved" hidden>
+                <span class="tile-ico ico-purple"><svg class="i"><use href="#i-clock"/></svg></span>
+                <span class="tile-text"><strong>Kayıtlı kanaviçeye devam et</strong><small id="tileXsSavedDesc">Bu tarayıcıda kaydettiğin kanaviçe</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              </div>
+            </section>
+            <section class="craft" aria-labelledby="hAmi">
+              <div class="craft-head"><svg class="craft-art" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="9" fill="#f3e6d8"/><g fill="#a8703f"><circle cx="14" cy="15" r="5.5"/><circle cx="34" cy="15" r="5.5"/><circle cx="24" cy="26" r="14.5"/></g><ellipse cx="24" cy="31" rx="6" ry="4.6" fill="#f3e6d8"/><g fill="#33241a"><circle cx="18.5" cy="24" r="1.7"/><circle cx="29.5" cy="24" r="1.7"/><ellipse cx="24" cy="29.4" rx="2" ry="1.4"/></g></svg><div><h2 class="craft-title" id="hAmi">Amigurumi</h2><p class="craft-desc">Oyuncak için sıra sıra yazılı tarif ve yuvarlak ilmek şeması</p></div></div>
+              <div class="tiles">
+              <button type="button" class="tile" data-ami="ayi">
+                <span class="tile-ico ico-yellow"><svg class="i"><use href="#i-list"/></svg></span>
+                <span class="tile-text"><strong>Ayıcık tarifi</strong><small>Hazır parçalarla başla; boyunu ve renklerini değiştir</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              <button type="button" class="tile" data-ami="sekil">
+                <span class="tile-ico ico-red"><svg class="i"><use href="#i-plus"/></svg></span>
+                <span class="tile-text"><strong>Şekilden tarif</strong><small>Top, yumurta, silindir, koni… ölçüyü ver, tarifi al</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              <button type="button" class="tile" data-ami="devam" id="tileAmi" hidden>
+                <span class="tile-ico ico-purple"><svg class="i"><use href="#i-clock"/></svg></span>
+                <span class="tile-text"><strong>Tarife devam et</strong><small id="tileAmiDesc">Son çalıştığın tarif</small></span>
+                <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
+              </button>
+              </div>
+            </section>
+            <section class="craft craft-last" aria-label="Diğer">
+              <div class="tiles">
+              <button type="button" class="tile" data-action="open-file">
+                <span class="tile-ico ico-yellow"><svg class="i"><use href="#i-file"/></svg></span>
+                <span class="tile-text"><strong>Proje dosyası aç</strong><small>Daha önce indirdiğin .json dosyasını aç</small></span>
                 <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
               </button>
               <button type="button" class="tile" data-action="continue-current" id="tileCurrent" hidden>
@@ -119,7 +167,8 @@
                 <span class="tile-text"><strong>Açık şemaya dön</strong><small>Az önce üzerinde çalıştığın şema</small></span>
                 <svg class="i tile-arrow"><use href="#i-arrow-r"/></svg>
               </button>
-            </div>
+              </div>
+            </section>
           </div>
 
           <!-- Adım: fotoğraf -->
@@ -146,7 +195,7 @@
               <div id="settingsSlotWizard" class="settings-slot wizard-slot">
                 <!-- Ayar formu: sihirbazla düzenleyici arasında taşınır -->
                 <div id="settingsForm" class="settings">
-                  <div class="field">
+                  <div class="field xs-hide">
                     <label for="stitchType">İlmek türü</label>
                     <select id="stitchType">
                       <option value="sc">Sık iğne</option>
@@ -154,14 +203,37 @@
                       <option value="c2c">C2C (köşeden köşeye)</option>
                       <option value="filet">Filet (dolu / boş kare)</option>
                       <option value="tss">Tunus işi</option>
+                      <option value="xs" hidden disabled>Kanaviçe</option>
                     </select>
                   </div>
+                  <div class="field-row xs-only">
+                    <div class="field">
+                      <label for="aidaInput">Kumaş (Aida)</label>
+                      <select id="aidaInput">
+                        <option value="11">11 ct (iri)</option>
+                        <option value="14" selected>14 ct (en yaygın)</option>
+                        <option value="16">16 ct</option>
+                        <option value="18">18 ct (ince)</option>
+                      </select>
+                      <small class="muted">2,54 cm'deki çarpı sayısı</small>
+                    </div>
+                    <div class="field">
+                      <label for="strandsInput">İplik</label>
+                      <select id="strandsInput">
+                        <option value="1">1 kat</option>
+                        <option value="2" selected>2 kat</option>
+                        <option value="3">3 kat</option>
+                      </select>
+                      <small class="muted">6 katlı muline</small>
+                    </div>
+                  </div>
+                  <label class="check xs-only"><input type="checkbox" id="fabricInput" checked> Beyaz zemini işleme, kumaş boş kalsın</label>
                   <div class="photo-only">
                     <div class="field-row">
                       <div class="field">
                         <label for="widthInput">Genişlik</label>
                         <input type="number" id="widthInput" min="10" max="200" value="50" inputmode="numeric">
-                        <small class="muted">ilmek (yatay)</small>
+                        <small class="muted"><span class="u-name">ilmek</span> (yatay)</small>
                       </div>
                       <div class="field">
                         <label for="heightInput">Yükseklik</label>
@@ -200,6 +272,7 @@
                     <label class="check"><input type="checkbox" id="ditherInput"> Yumuşak geçiş (dithering)</label>
                   </div>
                   <div class="editor-only checks">
+                    <label class="check"><input type="checkbox" id="lookInput"> <span class="xs-hide">İlmekleri göster</span><span class="xs-only">Çarpıları göster</span></label>
                     <label class="check"><input type="checkbox" id="symbolsInput"> Sembolleri göster</label>
                     <label class="check"><input type="checkbox" id="gridInput" checked> Izgara çizgileri</label>
                     <label class="check"><input type="checkbox" id="numbersInput" checked> Sıra numaraları</label>
@@ -225,7 +298,7 @@
               <div class="field">
                 <label for="blankW">Genişlik</label>
                 <input type="number" id="blankW" min="5" max="200" value="30" inputmode="numeric">
-                <small class="muted">ilmek (yatay)</small>
+                <small class="muted"><span class="u-name">ilmek</span> (yatay)</small>
               </div>
               <div class="field">
                 <label for="blankH">Yükseklik</label>
@@ -241,6 +314,13 @@
         </div>
       </section>
 
+      <!-- Amigurumi: içerik amigurumi.js ile çizilir -->
+      <section class="page" id="pageAmi" data-page="amigurumi" hidden>
+        <nav class="crumbs" aria-label="Konum"><a href="#" data-page="new">Ana sayfa</a><span>›</span><span>Amigurumi tarifi</span></nav>
+        <h1 class="page-title">Amigurumi tarifi</h1>
+        <div id="amiRoot"></div>
+      </section>
+
       <!-- Projelerim -->
       <section class="page" id="pageProjects" data-page="projects" hidden>
         <nav class="crumbs" aria-label="Konum"><a href="#" data-page="new">Ana sayfa</a><span>›</span><span>Projelerim</span></nav>
@@ -253,7 +333,9 @@
         <nav class="crumbs" aria-label="Konum"><a href="#" data-page="new">Ana sayfa</a><span>›</span><span>Nasıl kullanılır</span></nav>
         <h1 class="page-title">Nasıl kullanılır</h1>
         <div class="card prose">
+          <h2>Örgü şeması</h2>
           <ul>
+            <li>Araç çubuğundaki <strong>İlmek görünümü</strong> düğmesi (V tuşu) kareler yerine ilmekleri çizer.</li>
             <li>Sıralar <strong>alttan yukarı</strong> okunur; 1. sıra şemanın en altındadır.</li>
             <li><strong>Tek sıralar</strong> (1, 3, 5…) sağdan sola, <strong>çift sıralar</strong> (2, 4, 6…) soldan sağa örülür.</li>
             <li>Her kare bir ilmektir; her sütun bir ilmek genişliğindedir.</li>
@@ -266,6 +348,21 @@
             <li>Projeyi başka cihazda açmak için "Dışa aktar &gt; Dosyaya kaydet" ile indir, diğer cihazda "Proje dosyası aç".</li>
             <li>Az renk = daha kolay örgü. Başlangıç için 4–8 renk idealdir.</li>
           </ul>
+          <h2>Kanaviçe</h2>
+          <ul>
+            <li>Her kare bir çarpıdır. Kumaşı ikiye katlayıp ortasını bul, şemadaki kırmızı çizgilerin kesiştiği yerden başla.</li>
+            <li>Kumaş numarası (ct) 2,54 cm'deki çarpı sayısıdır; numara büyüdükçe iş küçülür.</li>
+            <li>"Beyaz zemini işleme" açıkken beyaza en yakın renk boş kumaş kalır, iplik hesabına girmez.</li>
+            <li>Renk paletinde rengin adına kendi iplik numaranı (örneğin DMC 310) yazabilirsin; listede ve çıktıda görünür.</li>
+            <li>İplik miktarı tahminidir; 8 metrelik, 6 katlı çileye göre hesaplanır.</li>
+          </ul>
+          <h2>Amigurumi</h2>
+          <ul>
+            <li>Parçalar aksi yazmadıkça sihirli halkayla başlar ve sıralar birleştirilmeden, spiral örülür. Her sıranın ilk ilmeğine işaret tak.</li>
+            <li>Satırın sonundaki sayı, o sıra bittiğinde olması gereken ilmek sayısıdır.</li>
+            <li>Kısaltmalar: <strong>x</strong> sık iğne, <strong>v</strong> artırma (bir ilmeğe 2 sık iğne), <strong>a</strong> eksiltme (2 ilmeği birlikte ör).</li>
+            <li>Ölçüler seçtiğin iplik kalınlığına göre yaklaşıktır; elinin sıkılığına göre değişir.</li>
+          </ul>
         </div>
       </section>
 
@@ -274,13 +371,15 @@
         <nav class="crumbs" aria-label="Konum"><a href="#" data-page="new">Ana sayfa</a><span>›</span><span>Hakkında</span></nav>
         <h1 class="page-title">Hakkında</h1>
         <div class="card prose">
-          <p><strong>İlmek İlmek</strong>, fotoğraflarını pixel tığ işi örgü şemasına çeviren ücretsiz bir araçtır. Şemanı düzenleyebilir, sıra sıra talimatlarla örebilir ve ilerlemeni kaydedebilirsin.</p>
+          <p><strong>İlmek İlmek</strong>, fotoğraflarını örgü ve kanaviçe şemasına çeviren, amigurumi parçaları için yazılı tarif çıkaran ücretsiz bir araçtır. Şemanı düzenleyebilir, sıra sıra talimatlarla örebilir ve ilerlemeni kaydedebilirsin.</p>
           <p>Her şey tarayıcında çalışır; fotoğrafların hiçbir yere yüklenmez.</p>
           <p class="muted">Turhan Sarımsak tarafından yapıldı.</p>
         </div>
       </section>
     </main>
   </div>
+
+  <div id="amiPrint" aria-hidden="true"></div>
 
   <!-- ================= DÜZENLEYİCİ ================= -->
   <div id="editorView" class="editor" hidden>
@@ -307,6 +406,7 @@
         <button type="button" id="zoomIn" class="tbtn" title="Yakınlaştır"><svg class="i"><use href="#i-plus"/></svg></button>
         <button type="button" id="fitBtn" class="tbtn" title="Ekrana sığdır"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Sığdır</span></button>
         <span class="sep"></span>
+        <button type="button" class="tbtn toggle-btn" id="lookBtn" aria-pressed="false" title="İlmekleri göster (V)"><svg class="i"><use href="#i-stitch"/></svg><span class="lbl">İlmek görünümü</span></button>
         <button type="button" class="tbtn toggle-btn" id="settingsBtn" aria-pressed="false" aria-controls="settingsDrawer" title="Şema ayarları"><svg class="i"><use href="#i-gear"/></svg><span class="lbl">Ayarlar</span></button>
         <button type="button" class="tbtn toggle-btn" id="toggleRight" aria-pressed="true" title="Talimat paneli"><svg class="i"><use href="#i-list"/></svg><span class="lbl">Talimat</span></button>
       </div>
